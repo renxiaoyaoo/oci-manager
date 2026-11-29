@@ -14,7 +14,7 @@ services:
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     environment:
       APP_AUTH_MODE: "${APP_AUTH_MODE:-token}"
-      APP_API_TOKEN: "${APP_API_TOKEN:?APP_API_TOKEN is required}"
+      APP_API_TOKEN: "${APP_API_TOKEN:-}"
       APP_DATABASE_PATH: /data/app.db
       OCI_CONFIG_PATH: /oci/config
       OCI_MOUNT_PATH: /oci
