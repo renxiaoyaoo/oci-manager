@@ -62,7 +62,7 @@ Important endpoints:
 
 ```sh
 python -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements.lock
 APP_API_TOKEN=development-token-please-change \
 APP_DATABASE_PATH=/tmp/oci-config-sync.db \
 python -m unittest discover -s tests -v

@@ -10,6 +10,7 @@ services:
     container_name: oci-config-sync
     restart: unless-stopped
     network_mode: host
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     environment:
       APP_API_TOKEN: "${APP_API_TOKEN:?APP_API_TOKEN is required}"
       APP_DATABASE_PATH: /data/app.db

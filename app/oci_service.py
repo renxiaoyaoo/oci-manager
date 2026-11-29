@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -232,7 +232,9 @@ def scan_profile(profile_name: str, regions: list[str]) -> tuple[list[dict[str, 
                         )
                         network_count += 1
                     nsgs = oci.pagination.list_call_get_all_results(
-                        core.list_network_security_groups, compartment_id, vcn_id=vcn.id
+                        core.list_network_security_groups,
+                        compartment_id=compartment_id,
+                        vcn_id=vcn.id,
                     ).data
                     for nsg in nsgs:
                         rules = oci.pagination.list_call_get_all_results(
@@ -394,13 +396,14 @@ def read_month_to_date_cost(profile_name: str) -> dict[str, Any]:
     config = load_profile(profile_name)
     now = datetime.now(UTC)
     start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    end = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
     try:
         client = oci.usage_api.UsageapiClient(config)
         details = oci.usage_api.models.RequestSummarizedUsagesDetails(
             tenant_id=config["tenancy"],
             time_usage_started=start,
-            time_usage_ended=now,
-            granularity="MONTHLY",
+            time_usage_ended=end,
+            granularity="DAILY",
             query_type="COST",
             is_aggregate_by_time=True,
         )
@@ -410,7 +413,7 @@ def read_month_to_date_cost(profile_name: str) -> dict[str, Any]:
         currencies = [item.currency for item in values if getattr(item, "currency", None)]
         return {
             "period_start": start.isoformat().replace("+00:00", "Z"),
-            "period_end": now.isoformat().replace("+00:00", "Z"),
+            "period_end": end.isoformat().replace("+00:00", "Z"),
             "currency": currencies[0] if currencies else None,
             "total_cost": round(sum(amounts), 8),
             "source_updated_at": now.isoformat().replace("+00:00", "Z"),
@@ -421,11 +424,10 @@ def read_month_to_date_cost(profile_name: str) -> dict[str, Any]:
         error = _service_error(exc)
         return {
             "period_start": start.isoformat().replace("+00:00", "Z"),
-            "period_end": now.isoformat().replace("+00:00", "Z"),
+            "period_end": end.isoformat().replace("+00:00", "Z"),
             "currency": None,
             "total_cost": None,
             "source_updated_at": now.isoformat().replace("+00:00", "Z"),
             "status": "unavailable",
             "error": error.code,
         }
-
