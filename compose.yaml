@@ -2,16 +2,25 @@ services:
   app:
     build:
       context: .
+      network: host
+      args:
+        HTTP_PROXY: "${HTTP_PROXY:-}"
+        HTTPS_PROXY: "${HTTPS_PROXY:-}"
+        NO_PROXY: "${NO_PROXY:-}"
     container_name: oci-config-sync
     restart: unless-stopped
-    ports:
-      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8787}:8787"
+    network_mode: host
     environment:
       APP_API_TOKEN: "${APP_API_TOKEN:?APP_API_TOKEN is required}"
       APP_DATABASE_PATH: /data/app.db
       OCI_CONFIG_PATH: /oci/config
       OCI_MOUNT_PATH: /oci
+      APP_BIND_ADDRESS: "${APP_BIND_ADDRESS:-127.0.0.1}"
+      APP_PORT: "${APP_PORT:-8787}"
       APP_LOG_LEVEL: "${APP_LOG_LEVEL:-INFO}"
+      HTTP_PROXY: "${HTTP_PROXY:-}"
+      HTTPS_PROXY: "${HTTPS_PROXY:-}"
+      NO_PROXY: "${NO_PROXY:-127.0.0.1,localhost}"
     volumes:
       - ./data:/data
       - "${OCI_CONFIG_DIR:?OCI_CONFIG_DIR is required}:/oci:ro"
@@ -24,4 +33,3 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-

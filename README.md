@@ -30,8 +30,10 @@ management, free-tier forecasting, or notification subsystem.
 5. Open `http://<pi-address>:8787` when LAN binding is enabled, or use the
    configured reverse proxy.
 
-The default bind address is `127.0.0.1`. Set `APP_BIND_ADDRESS=0.0.0.0` only
-when LAN access is intended and keep API authentication enabled.
+The container uses host networking so it can reuse a Pi-local HTTP proxy for OCI
+access. The default bind address is `127.0.0.1`. Set
+`APP_BIND_ADDRESS=0.0.0.0` only when LAN access is intended and keep API
+authentication enabled.
 
 ## OCI profile paths
 
@@ -65,4 +67,3 @@ APP_API_TOKEN=development-token-please-change \
 APP_DATABASE_PATH=/tmp/oci-config-sync.db \
 python -m unittest discover -s tests -v
 ```
-
