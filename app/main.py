@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import hmac
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Header, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import oci_service, services
+from .database import initialize, read_connection
+from .schemas import AccountImport, AccountUpdate, PreviewRequest, ScanRequest, SyncRequest
+from .settings import settings
+
+
+logging.basicConfig(
+    level=getattr(logging, settings.log_level, logging.INFO),
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+logger = logging.getLogger(__name__)
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    initialize()
+    if len(settings.api_token) < 16:
+        logger.warning("APP_API_TOKEN is missing or shorter than 16 characters; protected API is disabled")
+    yield
+
+
+app = FastAPI(
+    title="OCI Account Config Sync",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+def require_token(authorization: Annotated[str | None, Header()] = None) -> None:
+    if len(settings.api_token) < 16:
+        raise services.AppError("AUTH_NOT_CONFIGURED", "API authentication is not configured.", 503)
+    prefix = "Bearer "
+    if not authorization or not authorization.startswith(prefix):
+        raise services.AppError("AUTH_REQUIRED", "A Bearer token is required.", 401)
+    provided = authorization[len(prefix) :]
+    if not hmac.compare_digest(provided, settings.api_token):
+        raise services.AppError("AUTH_INVALID", "The Bearer token is invalid.", 401)
+
+
+Protected = Annotated[None, Depends(require_token)]
+
+
+@app.exception_handler(services.AppError)
+async def app_error_handler(request: Request, exc: services.AppError) -> JSONResponse:
+    request_id = request.headers.get("x-request-id")
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": {"code": exc.code, "message": str(exc), "request_id": request_id}},
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled request error", extra={"path": request.url.path})
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": "The request could not be completed.",
+                "request_id": request.headers.get("x-request-id"),
+            }
+        },
+    )
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/health")
+def health() -> JSONResponse:
+    try:
+        with read_connection() as connection:
+            connection.execute("SELECT 1").fetchone()
+        return JSONResponse({"status": "ok", "database": "ok"})
+    except Exception:
+        return JSONResponse({"status": "unhealthy", "database": "unavailable"}, status_code=503)
+
+
+@app.get("/api/v1/profiles")
+def profiles(_: Protected) -> dict[str, object]:
+    return {"items": oci_service.list_profiles()}
+
+
+@app.get("/api/v1/accounts")
+def accounts(_: Protected) -> dict[str, object]:
+    return {"items": services.list_accounts()}
+
+
+@app.post("/api/v1/accounts/import", status_code=201)
+def import_account(payload: AccountImport, _: Protected) -> dict[str, object]:
+    return {"account": services.import_account(payload.profile_name, payload.display_name)}
+
+
+@app.patch("/api/v1/accounts/{account_id}")
+def update_account(account_id: str, payload: AccountUpdate, _: Protected) -> dict[str, object]:
+    return {
+        "account": services.update_account(
+            account_id, payload.display_name, payload.enabled, payload.is_default
+        )
+    }
+
+
+@app.delete("/api/v1/accounts/{account_id}", status_code=204)
+def delete_account(account_id: str, _: Protected) -> None:
+    services.delete_account(account_id)
+
+
+@app.post("/api/v1/accounts/{account_id}/connection-test")
+def test_account(account_id: str, _: Protected) -> dict[str, object]:
+    return services.connection_test(account_id)
+
+
+@app.post("/api/v1/scans", status_code=201)
+def scan(payload: ScanRequest, _: Protected) -> dict[str, object]:
+    return {"items": services.scan_accounts(payload.account_ids)}
+
+
+@app.get("/api/v1/scans/{scan_id}")
+def scan_result(scan_id: str, _: Protected) -> dict[str, object]:
+    return {"scan": services.get_scan(scan_id)}
+
+
+@app.get("/api/v1/differences")
+def differences(
+    _: Protected,
+    target_account_id: str | None = Query(default=None),
+) -> dict[str, object]:
+    return {"items": services.differences(target_account_id)}
+
+
+@app.post("/api/v1/sync-previews", status_code=201)
+def create_preview(payload: PreviewRequest, _: Protected) -> dict[str, object]:
+    return {"preview": services.create_preview(payload.difference_ids)}
+
+
+@app.post("/api/v1/sync-jobs", status_code=201)
+def run_sync(payload: SyncRequest, _: Protected) -> dict[str, object]:
+    return {"job": services.run_sync(payload.preview_id)}
+
+
+@app.get("/api/v1/sync-jobs/{job_id}")
+def sync_job(job_id: str, _: Protected) -> dict[str, object]:
+    return {"job": services.get_sync_job(job_id)}
+
+
+@app.get("/api/v1/costs/current")
+def costs(
+    _: Protected,
+    refresh: bool = Query(default=False),
+) -> dict[str, object]:
+    return {"items": services.refresh_costs() if refresh else services.list_costs()}
+

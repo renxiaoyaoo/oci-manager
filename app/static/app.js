@@ -1,0 +1,266 @@
+const state = { accounts: [], differences: [], selected: new Set(), preview: null };
+const $ = (selector) => document.querySelector(selector);
+
+function token() { return sessionStorage.getItem("ociConfigToken") || ""; }
+
+async function api(path, options = {}) {
+  const headers = { ...(options.headers || {}), Authorization: `Bearer ${token()}` };
+  if (options.body) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 204) return null;
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error?.message || `Request failed: ${response.status}`);
+    error.code = data.error?.code;
+    throw error;
+  }
+  return data;
+}
+
+let toastTimer;
+function toast(message, error = false) {
+  const node = $("#toast");
+  node.textContent = message;
+  node.className = `toast visible${error ? " error" : ""}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { node.className = "toast"; }, 4200);
+}
+
+function button(text, className, handler, disabled = false) {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.textContent = text;
+  node.className = className;
+  node.disabled = disabled;
+  node.addEventListener("click", handler);
+  return node;
+}
+
+function badge(text, className = "") {
+  const node = document.createElement("span");
+  node.className = `badge ${className}`;
+  node.textContent = text;
+  return node;
+}
+
+function formatCost(cost) {
+  if (!cost || cost.status !== "ok" || cost.total_cost == null) return "不可用";
+  return `${cost.currency || ""} ${Number(cost.total_cost).toFixed(4)}`.trim();
+}
+
+function renderSummary() {
+  $("#accountCount").textContent = String(state.accounts.length);
+  $("#differenceCount").textContent = String(state.differences.length);
+  $("#syncableCount").textContent = String(state.differences.filter((item) => item.sync_supported).length);
+  const costs = state.accounts.map((account) => account.cost).filter((cost) => cost?.status === "ok" && cost.total_cost != null);
+  const currencies = new Set(costs.map((cost) => cost.currency || ""));
+  $("#totalCost").textContent = costs.length && currencies.size === 1
+    ? `${[...currencies][0]} ${costs.reduce((sum, cost) => sum + Number(cost.total_cost), 0).toFixed(4)}`.trim()
+    : costs.length ? "多币种" : "—";
+}
+
+function renderAccounts() {
+  const grid = $("#accountsGrid");
+  grid.replaceChildren();
+  if (!state.accounts.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "尚未导入 OCI Profile。";
+    grid.append(empty);
+    return;
+  }
+  for (const account of state.accounts) {
+    const card = document.createElement("article");
+    card.className = `account-card${account.is_default ? " default" : ""}`;
+    const header = document.createElement("header");
+    const titleWrap = document.createElement("div");
+    const title = document.createElement("h3");
+    title.textContent = account.display_name;
+    const profile = document.createElement("div");
+    profile.className = "meta";
+    profile.textContent = `Profile: ${account.profile_name}`;
+    titleWrap.append(title, profile);
+    header.append(titleWrap);
+    const badges = document.createElement("div");
+    badges.className = "badges";
+    if (account.is_default) badges.append(badge("默认账户", "default"));
+    badges.append(badge(account.status, account.status === "active" ? "success" : "warning"));
+    const details = document.createElement("div");
+    details.className = "account-details";
+    for (const [label, value] of [
+      ["主区域", account.home_region],
+      ["订阅区域", `${account.regions.length} 个`],
+      ["本月费用", formatCost(account.cost)],
+      ["最后扫描", account.last_scan_at ? new Date(account.last_scan_at).toLocaleString() : "未扫描"],
+    ]) {
+      const cell = document.createElement("div");
+      const key = document.createElement("span"); key.textContent = label;
+      const val = document.createElement("strong"); val.textContent = value;
+      cell.append(key, val); details.append(cell);
+    }
+    const actions = document.createElement("div");
+    actions.className = "card-actions";
+    actions.append(button("测试连接", "ghost", () => testAccount(account.id)));
+    if (!account.is_default) {
+      actions.append(button("设为默认", "ghost", () => setDefault(account.id)));
+      actions.append(button("移除", "ghost", () => removeAccount(account.id)));
+    }
+    card.append(header, badges, details, actions);
+    grid.append(card);
+  }
+}
+
+function renderDifferences() {
+  const body = $("#differencesBody");
+  body.replaceChildren();
+  const selectedTarget = state.differences.find((item) => state.selected.has(item.id))?.target_account_id;
+  if (!state.differences.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 6; cell.className = "empty"; cell.textContent = "没有差异，或账户尚未完成扫描。";
+    row.append(cell); body.append(row);
+  }
+  for (const item of state.differences) {
+    const row = document.createElement("tr");
+    const selectCell = document.createElement("td");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = state.selected.has(item.id);
+    checkbox.disabled = !item.sync_supported || Boolean(selectedTarget && selectedTarget !== item.target_account_id);
+    checkbox.setAttribute("aria-label", `选择 ${item.resource_key}`);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) state.selected.add(item.id); else state.selected.delete(item.id);
+      renderDifferences();
+    });
+    selectCell.append(checkbox);
+    const values = [item.target_display_name, item.category, item.resource_key, item.change_type];
+    row.append(selectCell);
+    values.forEach((value, index) => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      if (index === 2) cell.className = "resource-key";
+      row.append(cell);
+    });
+    const status = document.createElement("td");
+    status.className = `status-text${item.sync_supported ? " syncable" : ""}`;
+    status.textContent = item.sync_supported ? "可同步" : "只读";
+    row.append(status); body.append(row);
+  }
+  $("#previewButton").disabled = state.selected.size === 0;
+  renderSummary();
+}
+
+async function loadAll() {
+  if (!token()) { $("#tokenDialog").showModal(); return; }
+  try {
+    const [accounts, differences] = await Promise.all([api("/api/v1/accounts"), api("/api/v1/differences").catch((error) => {
+      if (["DEFAULT_REQUIRED", "SCAN_REQUIRED"].includes(error.code)) return { items: [] };
+      throw error;
+    })]);
+    state.accounts = accounts.items;
+    state.differences = differences.items;
+    state.selected.clear();
+    renderAccounts(); renderDifferences(); renderSummary();
+  } catch (error) {
+    if (["AUTH_REQUIRED", "AUTH_INVALID"].includes(error.code)) $("#tokenDialog").showModal();
+    toast(error.message, true);
+  }
+}
+
+async function showImport() {
+  try {
+    const data = await api("/api/v1/profiles");
+    const select = $("#profileInput");
+    select.replaceChildren();
+    for (const profile of data.items) {
+      const option = document.createElement("option"); option.value = profile; option.textContent = profile; select.append(option);
+    }
+    if (!data.items.length) throw new Error("挂载的 OCI 配置中没有可用 Profile。");
+    $("#accountDialog").showModal();
+  } catch (error) { toast(error.message, true); }
+}
+
+async function importAccount() {
+  try {
+    await api("/api/v1/accounts/import", { method: "POST", body: JSON.stringify({ profile_name: $("#profileInput").value, display_name: $("#displayNameInput").value || null }) });
+    toast("账户已导入。"); await loadAll();
+  } catch (error) { toast(error.message, true); }
+}
+
+async function testAccount(id) {
+  try { await api(`/api/v1/accounts/${id}/connection-test`, { method: "POST" }); toast("连接测试成功。"); await loadAll(); }
+  catch (error) { toast(error.message, true); }
+}
+
+async function setDefault(id) {
+  try { await api(`/api/v1/accounts/${id}`, { method: "PATCH", body: JSON.stringify({ is_default: true }) }); toast("默认账户已更新。"); await loadAll(); }
+  catch (error) { toast(error.message, true); }
+}
+
+async function removeAccount(id) {
+  if (!confirm("只移除本工具中的账户记录，不会删除 OCI 资源。继续吗？")) return;
+  try { await api(`/api/v1/accounts/${id}`, { method: "DELETE" }); toast("账户已移除。"); await loadAll(); }
+  catch (error) { toast(error.message, true); }
+}
+
+async function scanAll() {
+  const node = $("#scanButton"); node.disabled = true; node.textContent = "扫描中…";
+  try { const data = await api("/api/v1/scans", { method: "POST", body: JSON.stringify({}) }); const failed = data.items.filter((item) => item.status !== "ok").length; toast(failed ? `扫描完成，${failed} 个账户失败。` : "扫描完成。"); await loadAll(); }
+  catch (error) { toast(error.message, true); }
+  finally { node.disabled = false; node.textContent = "扫描全部账户"; }
+}
+
+async function refreshCosts() {
+  const node = $("#refreshCostButton"); node.disabled = true; node.textContent = "读取中…";
+  try { await api("/api/v1/costs/current?refresh=true"); toast("费用已更新。OCI 数据可能延迟。"); await loadAll(); }
+  catch (error) { toast(error.message, true); }
+  finally { node.disabled = false; node.textContent = "读取总费用"; }
+}
+
+async function createPreview() {
+  try {
+    const data = await api("/api/v1/sync-previews", { method: "POST", body: JSON.stringify({ difference_ids: [...state.selected] }) });
+    state.preview = data.preview;
+    const content = $("#previewContent"); content.replaceChildren();
+    for (const item of state.preview.items) {
+      const card = document.createElement("article"); card.className = "preview-item";
+      const title = document.createElement("h3"); title.textContent = item.resource_key;
+      const currentLabel = document.createElement("strong"); currentLabel.textContent = "当前值";
+      const current = document.createElement("pre"); current.textContent = JSON.stringify(item.target_value, null, 2);
+      const desiredLabel = document.createElement("strong"); desiredLabel.textContent = "同步后";
+      const desired = document.createElement("pre"); desired.textContent = JSON.stringify(item.baseline_value, null, 2);
+      card.append(title, currentLabel, current, desiredLabel, desired); content.append(card);
+    }
+    $("#previewDialog").showModal();
+  } catch (error) { toast(error.message, true); }
+}
+
+async function runSync() {
+  const node = $("#runSyncButton"); node.disabled = true; node.textContent = "执行中…";
+  try {
+    const data = await api("/api/v1/sync-jobs", { method: "POST", body: JSON.stringify({ preview_id: state.preview.id }) });
+    $("#previewDialog").close();
+    toast(data.job.status === "succeeded" ? "同步并验证成功。" : "同步存在失败项。", data.job.status !== "succeeded");
+    await loadAll();
+  } catch (error) { toast(error.message, true); }
+  finally { node.disabled = false; node.textContent = "执行同步"; }
+}
+
+document.querySelectorAll(".tab").forEach((node) => node.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach((item) => item.classList.toggle("active", item === node));
+  document.querySelectorAll(".view").forEach((item) => item.classList.remove("active"));
+  $(`#${node.dataset.view}View`).classList.add("active");
+}));
+
+$("#tokenButton").addEventListener("click", () => { $("#tokenInput").value = token(); $("#tokenDialog").showModal(); });
+$("#tokenForm").addEventListener("submit", (event) => { event.preventDefault(); sessionStorage.setItem("ociConfigToken", $("#tokenInput").value); $("#tokenDialog").close(); loadAll(); });
+$("#addAccountButton").addEventListener("click", showImport);
+$("#accountForm").addEventListener("submit", (event) => { event.preventDefault(); $("#accountDialog").close(); importAccount(); });
+$("#scanButton").addEventListener("click", scanAll);
+$("#refreshCostButton").addEventListener("click", refreshCosts);
+$("#previewButton").addEventListener("click", createPreview);
+$("#cancelPreviewButton").addEventListener("click", () => $("#previewDialog").close());
+$("#runSyncButton").addEventListener("click", runSync);
+
+loadAll();
+

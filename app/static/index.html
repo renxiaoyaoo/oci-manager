@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>OCI 配置对比</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">OCI ACCOUNT CONFIG</p>
+      <h1>配置对比与同步</h1>
+      <p class="subtitle">以默认账户为准，只处理你明确选择的差异。</p>
+    </div>
+    <div class="top-actions">
+      <button class="ghost" id="tokenButton" type="button">设置访问令牌</button>
+      <button class="primary" id="scanButton" type="button">扫描全部账户</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="summary" aria-label="状态摘要">
+      <article><span>账户</span><strong id="accountCount">—</strong></article>
+      <article><span>配置差异</span><strong id="differenceCount">—</strong></article>
+      <article><span>可同步</span><strong id="syncableCount">—</strong></article>
+      <article><span>最新总费用</span><strong id="totalCost">—</strong></article>
+    </section>
+
+    <nav class="tabs" aria-label="页面">
+      <button class="tab active" data-view="accounts" type="button">账户与费用</button>
+      <button class="tab" data-view="differences" type="button">配置差异</button>
+    </nav>
+
+    <section id="accountsView" class="view active">
+      <div class="section-heading">
+        <div>
+          <h2>账户</h2>
+          <p>默认账户是所有配置比较的基准。</p>
+        </div>
+        <div class="inline-actions">
+          <button class="ghost" id="refreshCostButton" type="button">读取总费用</button>
+          <button class="primary" id="addAccountButton" type="button">导入 Profile</button>
+        </div>
+      </div>
+      <div id="accountsGrid" class="account-grid" aria-live="polite"></div>
+    </section>
+
+    <section id="differencesView" class="view">
+      <div class="section-heading">
+        <div>
+          <h2>相对默认账户的差异</h2>
+          <p>只有标记为可同步且两侧资源都存在的项目才能修改。</p>
+        </div>
+        <button class="primary" id="previewButton" type="button" disabled>预览所选同步</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th class="select-col"></th><th>目标账户</th><th>类别</th><th>配置</th><th>差异</th><th>状态</th></tr></thead>
+          <tbody id="differencesBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="tokenDialog">
+    <form method="dialog" id="tokenForm">
+      <h2>访问令牌</h2>
+      <p>令牌只保存在当前浏览器会话中。</p>
+      <label>Bearer Token<input id="tokenInput" type="password" autocomplete="off" required></label>
+      <div class="dialog-actions"><button value="cancel" class="ghost">取消</button><button value="default" class="primary">保存</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="accountDialog">
+    <form method="dialog" id="accountForm">
+      <h2>导入 OCI Profile</h2>
+      <label>Profile<select id="profileInput" required></select></label>
+      <label>显示名称<input id="displayNameInput" maxlength="128" placeholder="可选"></label>
+      <div class="dialog-actions"><button value="cancel" class="ghost">取消</button><button value="default" class="primary">连接并导入</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="previewDialog" class="wide-dialog">
+    <div>
+      <h2>确认同步</h2>
+      <p>以下配置会被改成默认账户的值。此版本不提供备份或回滚。</p>
+      <div id="previewContent" class="preview-list"></div>
+      <div class="dialog-actions"><button id="cancelPreviewButton" class="ghost" type="button">取消</button><button id="runSyncButton" class="danger" type="button">执行同步</button></div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
+

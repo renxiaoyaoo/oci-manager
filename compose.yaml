@@ -1,0 +1,27 @@
+services:
+  app:
+    build:
+      context: .
+    container_name: oci-config-sync
+    restart: unless-stopped
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8787}:8787"
+    environment:
+      APP_API_TOKEN: "${APP_API_TOKEN:?APP_API_TOKEN is required}"
+      APP_DATABASE_PATH: /data/app.db
+      OCI_CONFIG_PATH: /oci/config
+      OCI_MOUNT_PATH: /oci
+      APP_LOG_LEVEL: "${APP_LOG_LEVEL:-INFO}"
+    volumes:
+      - ./data:/data
+      - "${OCI_CONFIG_DIR:?OCI_CONFIG_DIR is required}:/oci:ro"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
