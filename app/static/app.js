@@ -46,7 +46,7 @@ function badge(text, className = "") {
 
 function formatCost(cost) {
   if (!cost || cost.status !== "ok" || cost.total_cost == null) return "不可用";
-  return `${cost.currency || ""} ${Number(cost.total_cost).toFixed(4)}`.trim();
+  return `${String(cost.currency || "").trim()} ${Number(cost.total_cost).toFixed(4)}`.trim();
 }
 
 function renderSummary() {
@@ -54,15 +54,27 @@ function renderSummary() {
   $("#differenceCount").textContent = String(state.differences.length);
   $("#syncableCount").textContent = String(state.differences.filter((item) => item.sync_supported).length);
   const costs = state.accounts.map((account) => account.cost).filter((cost) => cost?.status === "ok" && cost.total_cost != null);
-  const currencies = new Set(costs.map((cost) => cost.currency || ""));
-  $("#totalCost").textContent = costs.length && currencies.size === 1
-    ? `${[...currencies][0]} ${costs.reduce((sum, cost) => sum + Number(cost.total_cost), 0).toFixed(4)}`.trim()
-    : costs.length ? "多币种" : "—";
+  const totals = new Map();
+  for (const cost of costs) {
+    const currency = String(cost.currency || "").trim();
+    totals.set(currency, (totals.get(currency) || 0) + Number(cost.total_cost));
+  }
+  $("#totalCost").textContent = totals.size
+    ? [...totals].map(([currency, amount]) => `${currency} ${amount.toFixed(4)}`.trim()).join(" + ")
+    : "—";
+}
+
+function scanCount(components, name) {
+  const component = components?.[name];
+  if (!component) return "—";
+  if (!["ok", "partial"].includes(component.status)) return "不可用";
+  return String(component.count ?? 0);
 }
 
 function renderAccounts() {
   const grid = $("#accountsGrid");
   grid.replaceChildren();
+  $("#exportAllButton").disabled = state.accounts.length === 0;
   if (!state.accounts.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
@@ -102,12 +114,16 @@ function renderAccounts() {
     const actions = document.createElement("div");
     actions.className = "card-actions";
     actions.append(button("测试连接", "ghost", () => testAccount(account.id)));
-    actions.append(button("导出凭据", "ghost", () => exportCredentials(account)));
     if (!account.is_default) {
       actions.append(button("设为默认", "ghost", () => setDefault(account.id)));
       actions.append(button("移除", "ghost", () => removeAccount(account.id)));
     }
-    card.append(header, badges, details, actions);
+    const scan = document.createElement("div");
+    scan.className = "scan-summary";
+    scan.textContent = account.scan
+      ? `已读取：登录策略 ${scanCount(account.scan.components, "authentication_policy")} · 网络安全 ${scanCount(account.scan.components, "network_security")} · 配额 ${scanCount(account.scan.components, "quotas")}`
+      : "尚未扫描配置";
+    card.append(header, badges, details, scan, actions);
     grid.append(card);
   }
 }
@@ -135,7 +151,9 @@ function renderDifferences() {
       renderDifferences();
     });
     selectCell.append(checkbox);
-    const values = [item.target_display_name, item.category, item.resource_key, item.change_type];
+    const categoryLabels = { identity_security: "登录安全", network_security: "网络安全", quota: "资源配额" };
+    const changeLabels = { changed: "配置不同", missing: "目标缺少资源", extra: "仅目标存在" };
+    const values = [item.target_display_name, categoryLabels[item.category] || item.category, item.resource_key, changeLabels[item.change_type] || item.change_type];
     row.append(selectCell);
     values.forEach((value, index) => {
       const cell = document.createElement("td");
@@ -172,12 +190,23 @@ async function loadAll() {
   }
 }
 
+function resetCredentialForm() {
+  $("#credentialForm").reset();
+  const used = new Set(state.accounts.map((account) => account.profile_name));
+  let profile = state.accounts.length ? `ACCOUNT_${state.accounts.length + 1}` : "DEFAULT";
+  let suffix = state.accounts.length + 1;
+  while (used.has(profile)) profile = `ACCOUNT_${++suffix}`;
+  $("#credentialProfileInput").value = profile;
+}
+
 function showCredentialImport() {
+  resetCredentialForm();
   $("#credentialDialog").showModal();
 }
 
 async function showExistingImport() {
   try {
+    $("#accountForm").reset();
     const data = await api("/api/v1/profiles");
     const select = $("#profileInput");
     select.replaceChildren();
@@ -204,8 +233,7 @@ async function importCredentials() {
         private_key_pem: $("#privateKeyInput").value,
       }),
     });
-    $("#privateKeyInput").value = "";
-    $("#configTextInput").value = "";
+    resetCredentialForm();
     $("#credentialDialog").close();
     toast("账户已保存并连接成功。");
     await loadAll();
@@ -229,12 +257,12 @@ async function testAccount(id) {
   catch (error) { toast(error.message, true); }
 }
 
-async function exportCredentials(account) {
-  if (!confirm(`将下载 ${account.display_name} 的配置和 PEM 私钥，请妥善保存。继续吗？`)) return;
+async function exportAllCredentials() {
+  if (!confirm(`将下载全部 ${state.accounts.length} 个账户的配置和 PEM 私钥，请妥善保存。继续吗？`)) return;
   try {
     const headers = {};
     if (state.authMode === "token") headers.Authorization = `Bearer ${token()}`;
-    const response = await fetch(`/api/v1/accounts/${account.id}/credentials/export`, { headers, cache: "no-store" });
+    const response = await fetch("/api/v1/accounts/credentials/export", { headers, cache: "no-store" });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.error?.message || `Request failed: ${response.status}`);
@@ -242,12 +270,12 @@ async function exportCredentials(account) {
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
     link.href = url;
-    link.download = `oci-${account.profile_name}.zip`;
+    link.download = "oci-accounts.zip";
     document.body.append(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    toast("凭据已导出，请安全保存下载文件。");
+    toast("全部凭据已导出，请安全保存下载文件。");
   } catch (error) { toast(error.message, true); }
 }
 
@@ -266,7 +294,7 @@ async function scanAll() {
   const node = $("#scanButton"); node.disabled = true; node.textContent = "扫描中…";
   try { const data = await api("/api/v1/scans", { method: "POST", body: JSON.stringify({}) }); const failed = data.items.filter((item) => item.status !== "ok").length; toast(failed ? `扫描完成，${failed} 个账户失败。` : "扫描完成。"); await loadAll(); }
   catch (error) { toast(error.message, true); }
-  finally { node.disabled = false; node.textContent = "扫描全部账户"; }
+  finally { node.disabled = false; node.textContent = "扫描配置"; }
 }
 
 async function refreshCosts() {
@@ -313,11 +341,11 @@ document.querySelectorAll(".tab").forEach((node) => node.addEventListener("click
 
 $("#tokenButton").addEventListener("click", () => { $("#tokenInput").value = token(); $("#tokenDialog").showModal(); });
 $("#tokenForm").addEventListener("submit", (event) => { event.preventDefault(); sessionStorage.setItem("ociManagerToken", $("#tokenInput").value); $("#tokenDialog").close(); loadAll(); });
-$("#profileGuideButton").addEventListener("click", () => $("#profileGuideDialog").showModal());
+$("#profileGuideLink").addEventListener("click", (event) => { event.preventDefault(); $("#profileGuideDialog").showModal(); });
 $("#closeProfileGuideButton").addEventListener("click", () => $("#profileGuideDialog").close());
 $("#addAccountButton").addEventListener("click", showCredentialImport);
 $("#cancelCredentialButton").addEventListener("click", () => {
-  $("#privateKeyInput").value = "";
+  resetCredentialForm();
   $("#credentialDialog").close();
 });
 $("#existingProfileButton").addEventListener("click", showExistingImport);
@@ -326,6 +354,7 @@ $("#cancelExistingProfileButton").addEventListener("click", () => $("#accountDia
 $("#accountForm").addEventListener("submit", (event) => { event.preventDefault(); $("#accountDialog").close(); importAccount(); });
 $("#scanButton").addEventListener("click", scanAll);
 $("#refreshCostButton").addEventListener("click", refreshCosts);
+$("#exportAllButton").addEventListener("click", exportAllCredentials);
 $("#previewButton").addEventListener("click", createPreview);
 $("#cancelPreviewButton").addEventListener("click", () => $("#previewDialog").close());
 $("#runSyncButton").addEventListener("click", runSync);

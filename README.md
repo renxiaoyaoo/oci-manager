@@ -88,6 +88,7 @@ Important endpoints:
 
 - `POST /api/v1/accounts/import`
 - `POST /api/v1/accounts/from-credentials`
+- `GET /api/v1/accounts/credentials/export`
 - `GET /api/v1/accounts/{id}/credentials/export`
 - `PATCH /api/v1/accounts/{id}`
 - `POST /api/v1/accounts/{id}/connection-test`

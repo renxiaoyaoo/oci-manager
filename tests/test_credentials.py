@@ -72,6 +72,32 @@ class CredentialTests(unittest.TestCase):
         self.assertFalse(self.settings.oci_config_path.exists())
         self.assertFalse(receipt.key_path.exists())
 
+    def test_multiple_profiles_export_as_one_bundle(self):
+        oci_service.save_managed_profile("DEFAULT", CONFIG, self.private_key)
+        oci_service.save_managed_profile("SECOND", CONFIG, self.private_key)
+
+        bundle = oci_service.export_profiles_bundle(["DEFAULT", "SECOND"])
+        with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+            self.assertEqual(
+                set(archive.namelist()),
+                {
+                    "DEFAULT/config",
+                    "DEFAULT/DEFAULT.pem",
+                    "SECOND/config",
+                    "SECOND/SECOND.pem",
+                },
+            )
+
+    def test_single_home_vcn_has_cross_account_match_key(self):
+        first = oci_service._vcn_resource_key(
+            "us-sanjose-1", "us-sanjose-1", "/", "vcn-one", 1
+        )
+        second = oci_service._vcn_resource_key(
+            "ap-singapore-1", "ap-singapore-1", "/", "vcn-two", 1
+        )
+        self.assertEqual(first, "home:/:vcn:single")
+        self.assertEqual(first, second)
+
 
 if __name__ == "__main__":
     unittest.main()

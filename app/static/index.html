@@ -5,18 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>OCI Manager</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261129-3">
+  <link rel="stylesheet" href="/static/styles.css?v=20261130-1">
 </head>
 <body>
   <header class="topbar">
     <div>
       <p class="eyebrow">OCI MANAGER</p>
-      <h1>多账户配置对比与同步</h1>
-      <p class="subtitle">以默认账户为准，只处理你明确选择的差异。</p>
+      <h1>OCI 多账户配置</h1>
+      <p class="subtitle">对照默认账户检查配置，按需同步。</p>
     </div>
     <div class="top-actions">
       <button class="ghost" id="tokenButton" type="button" hidden>设置访问令牌</button>
-      <button class="primary" id="scanButton" type="button">扫描全部账户</button>
     </div>
   </header>
 
@@ -25,11 +24,11 @@
       <article><span>账户</span><strong id="accountCount">—</strong></article>
       <article><span>配置差异</span><strong id="differenceCount">—</strong></article>
       <article><span>可同步</span><strong id="syncableCount">—</strong></article>
-      <article><span>最新总费用</span><strong id="totalCost">—</strong></article>
+      <article><span>本月总费用</span><strong id="totalCost">—</strong></article>
     </section>
 
     <nav class="tabs" aria-label="页面">
-      <button class="tab active" data-view="accounts" type="button">账户与费用</button>
+      <button class="tab active" data-view="accounts" type="button">账户</button>
       <button class="tab" data-view="differences" type="button">配置差异</button>
     </nav>
 
@@ -37,11 +36,12 @@
       <div class="section-heading">
         <div>
           <h2>账户</h2>
-          <p>默认账户是所有配置比较的基准。</p>
+          <p>默认账户作为配置基准。<a href="#profile-guide" id="profileGuideLink" class="help-link">接入说明</a></p>
         </div>
         <div class="inline-actions">
-          <button class="ghost" id="profileGuideButton" type="button">接入指南</button>
+          <button class="ghost" id="scanButton" type="button">扫描配置</button>
           <button class="ghost" id="refreshCostButton" type="button">读取总费用</button>
+          <button class="ghost" id="exportAllButton" type="button">导出全部凭据</button>
           <button class="primary" id="addAccountButton" type="button">添加账户</button>
         </div>
       </div>
@@ -52,13 +52,14 @@
       <div class="section-heading">
         <div>
           <h2>相对默认账户的差异</h2>
-          <p>只有标记为可同步且两侧资源都存在的项目才能修改。</p>
+          <p>只列出不一致项；相同配置不会重复显示。</p>
         </div>
-        <button class="primary" id="previewButton" type="button" disabled>预览所选同步</button>
+        <button class="primary" id="previewButton" type="button" disabled>预览同步</button>
       </div>
+      <div class="coverage-banner">当前读取：登录安全策略、安全列表与 NSG、资源配额。目标缺少资源或无法可靠对应时只读，不会自动创建。</div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th class="select-col"></th><th>目标账户</th><th>类别</th><th>配置</th><th>差异</th><th>状态</th></tr></thead>
+          <thead><tr><th class="select-col"></th><th>目标账户</th><th>类别</th><th>配置</th><th>差异</th><th>操作</th></tr></thead>
           <tbody id="differencesBody"></tbody>
         </table>
       </div>
@@ -77,12 +78,12 @@
   <dialog id="credentialDialog" class="wide-dialog">
     <form id="credentialForm">
       <h2>添加 OCI 账户</h2>
-      <p>粘贴 OCI 控制台给出的配置预览和下载的 PEM 私钥，系统会验证凭据并安全保存。</p>
+      <p>粘贴 OCI 控制台生成的配置预览和 PEM 私钥。</p>
       <label>Profile 名称<input id="credentialProfileInput" maxlength="128" pattern="[A-Za-z0-9_.-]+" value="DEFAULT" autocomplete="off" required></label>
       <label>显示名称<input id="credentialDisplayNameInput" maxlength="128" placeholder="可选，例如：主账户" autocomplete="off"></label>
       <label>Configuration File Preview<textarea id="configTextInput" class="code-input" rows="7" autocomplete="off" spellcheck="false" placeholder="[DEFAULT]&#10;user=ocid1.user...&#10;fingerprint=...&#10;tenancy=ocid1.tenancy...&#10;region=ap-tokyo-1&#10;key_file=..." required></textarea></label>
       <label>PEM 私钥<textarea id="privateKeyInput" class="code-input" rows="7" autocomplete="off" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----" required></textarea></label>
-      <p class="security-note compact-note">私钥仅通过当前受 Cloudflare Access 保护的连接提交，保存权限为 <code>600</code>；不会写入数据库、日志或返回浏览器。</p>
+      <p class="security-note compact-note">私钥经当前受保护连接提交，以 <code>600</code> 权限保存，不写入数据库或日志，并可随时批量导出。</p>
       <div class="dialog-actions">
         <button id="existingProfileButton" class="ghost" type="button">导入已有 Profile</button>
         <button id="cancelCredentialButton" class="ghost" type="button">取消</button>
@@ -141,6 +142,6 @@ key_file=/Users/example/.oci/oci_api_key.pem</code></pre>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/static/app.js?v=20261129-3" defer></script>
+  <script src="/static/app.js?v=20261130-1" defer></script>
 </body>
 </html>

@@ -46,6 +46,19 @@ def list_accounts() -> list[dict[str, Any]]:
             row["account_id"]: dict(row)
             for row in connection.execute("SELECT * FROM account_costs").fetchall()
         }
+        latest_scans = {
+            row["account_id"]: dict(row)
+            for row in connection.execute(
+                """
+                SELECT s.* FROM scans s
+                WHERE s.id = (
+                    SELECT id FROM scans newer
+                    WHERE newer.account_id = s.account_id
+                    ORDER BY newer.started_at DESC LIMIT 1
+                )
+                """
+            ).fetchall()
+        }
     result = []
     for row in rows:
         account = _public_account(dict(row))
@@ -53,6 +66,17 @@ def list_accounts() -> list[dict[str, Any]]:
         if cost:
             cost.pop("account_id", None)
         account["cost"] = cost
+        scan = latest_scans.get(row["id"])
+        account["scan"] = (
+            {
+                "status": scan["status"],
+                "started_at": scan["started_at"],
+                "components": json_load(scan["component_status_json"], {}),
+                "error": scan["error"],
+            }
+            if scan
+            else None
+        )
         result.append(account)
     return result
 
@@ -132,6 +156,16 @@ def export_account_credentials(account_id: str) -> tuple[str, bytes]:
     except oci_service.OciOperationError as exc:
         raise AppError(exc.code, str(exc), 422) from exc
     return account["profile_name"], bundle
+
+
+def export_all_account_credentials() -> bytes:
+    profile_names = [account["profile_name"] for account in list_accounts()]
+    if not profile_names:
+        raise AppError("ACCOUNT_REQUIRED", "请先添加 OCI 账户。", 409)
+    try:
+        return oci_service.export_profiles_bundle(profile_names)
+    except oci_service.OciOperationError as exc:
+        raise AppError(exc.code, str(exc), 422) from exc
 
 
 def update_account(

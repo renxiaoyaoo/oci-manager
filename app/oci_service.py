@@ -166,6 +166,19 @@ def export_profile_bundle(profile_name: str) -> bytes:
     return bundle.getvalue()
 
 
+def export_profiles_bundle(profile_names: list[str]) -> bytes:
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for profile_name in profile_names:
+            with zipfile.ZipFile(io.BytesIO(export_profile_bundle(profile_name))) as profile_archive:
+                for member_name in profile_archive.namelist():
+                    archive.writestr(
+                        f"{profile_name}/{member_name}",
+                        profile_archive.read(member_name),
+                    )
+    return bundle.getvalue()
+
+
 def _service_error(exc: Exception) -> OciOperationError:
     if isinstance(exc, oci.exceptions.ServiceError):
         if exc.status == 401:
@@ -324,6 +337,18 @@ def _item(
     }
 
 
+def _vcn_resource_key(
+    region: str,
+    home_region: str,
+    compartment_path: str,
+    vcn_name: str,
+    vcn_count: int,
+) -> str:
+    region_key = "home" if region == home_region else region
+    vcn_key = "single" if vcn_count == 1 else vcn_name
+    return f"{region_key}:{compartment_path}:vcn:{vcn_key}"
+
+
 def scan_profile(profile_name: str, regions: list[str]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     config = load_profile(profile_name)
     items: list[dict[str, Any]] = []
@@ -371,12 +396,23 @@ def scan_profile(profile_name: str, regions: list[str]) -> tuple[list[dict[str, 
                     core.list_vcns, compartment_id, lifecycle_state="AVAILABLE"
                 ).data
                 for vcn in vcns:
-                    vcn_key = f"{region}:{compartment_path}:vcn:{vcn.display_name}"
+                    vcn_key = _vcn_resource_key(
+                        region,
+                        config["region"],
+                        compartment_path,
+                        vcn.display_name,
+                        len(vcns),
+                    )
                     security_lists = oci.pagination.list_call_get_all_results(
                         core.list_security_lists, compartment_id, vcn_id=vcn.id
                     ).data
                     for security_list in security_lists:
-                        key = f"{vcn_key}:security-list:{security_list.display_name}"
+                        list_key = (
+                            "default"
+                            if security_list.id == getattr(vcn, "default_security_list_id", None)
+                            else security_list.display_name
+                        )
+                        key = f"{vcn_key}:security-list:{list_key}"
                         items.append(
                             _item(
                                 "network_security",

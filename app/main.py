@@ -159,6 +159,19 @@ def import_account_credentials(
     }
 
 
+@app.get("/api/v1/accounts/credentials/export")
+def export_all_account_credentials(_: Protected) -> Response:
+    return Response(
+        content=services.export_all_account_credentials(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="oci-accounts.zip"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @app.patch("/api/v1/accounts/{account_id}")
 def update_account(account_id: str, payload: AccountUpdate, _: Protected) -> dict[str, object]:
     return {
