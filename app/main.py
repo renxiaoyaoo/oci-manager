@@ -44,6 +44,14 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+@app.middleware("http")
+async def prevent_stale_web_assets(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 def require_auth(
     authorization: Annotated[str | None, Header()] = None,
     cf_access_authenticated_user_email: Annotated[

@@ -154,10 +154,13 @@ function renderDifferences() {
 async function loadAll() {
   if (state.authMode === "token" && !token()) { $("#tokenDialog").showModal(); return; }
   try {
-    const [accounts, differences] = await Promise.all([api("/api/v1/accounts"), api("/api/v1/differences").catch((error) => {
-      if (["DEFAULT_REQUIRED", "SCAN_REQUIRED"].includes(error.code)) return { items: [] };
-      throw error;
-    })]);
+    const accounts = await api("/api/v1/accounts");
+    const differences = accounts.items.length
+      ? await api("/api/v1/differences").catch((error) => {
+        if (["DEFAULT_REQUIRED", "SCAN_REQUIRED"].includes(error.code)) return { items: [] };
+        throw error;
+      })
+      : { items: [] };
     state.accounts = accounts.items;
     state.differences = differences.items;
     state.selected.clear();
