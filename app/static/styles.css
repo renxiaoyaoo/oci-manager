@@ -94,6 +94,15 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid rgba(154, 7
 .preview-item { border: 1px solid var(--line); border-radius: 10px; padding: 13px; }
 .preview-item h3 { font-size: .9rem; margin: 0 0 10px; }
 .preview-item pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .76rem; background: #f4f1eb; padding: 9px; border-radius: 7px; }
+.guide-content { max-height: 76vh; overflow-y: auto; padding-right: 4px; }
+.guide-content ol { margin: 20px 0; padding-left: 22px; display: grid; gap: 16px; }
+.guide-content li { padding-left: 5px; }
+.guide-content li strong, .guide-content li span { display: block; }
+.guide-content li span { color: var(--muted); margin-top: 5px; line-height: 1.55; }
+.guide-content code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86em; }
+.config-example { margin: 18px 0; white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f1eb; border: 1px solid var(--line); border-radius: 10px; padding: 14px; line-height: 1.5; }
+.guide-content .security-note { border-left: 3px solid var(--accent); background: var(--soft-accent); padding: 12px 14px; color: var(--text); line-height: 1.55; }
+.guide-content a { color: var(--accent-dark); }
 
 .toast { position: fixed; right: 20px; bottom: 20px; max-width: 420px; padding: 12px 16px; border-radius: 10px; color: white; background: #34312c; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transform: translateY(8px); transition: .2s ease; }
 .toast.visible { opacity: 1; transform: none; }
@@ -113,4 +122,3 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid rgba(154, 7
   .top-actions, .inline-actions { width: 100%; }
   .top-actions button, .inline-actions button { flex: 1; }
 }
-

@@ -255,6 +255,8 @@ document.querySelectorAll(".tab").forEach((node) => node.addEventListener("click
 
 $("#tokenButton").addEventListener("click", () => { $("#tokenInput").value = token(); $("#tokenDialog").showModal(); });
 $("#tokenForm").addEventListener("submit", (event) => { event.preventDefault(); sessionStorage.setItem("ociManagerToken", $("#tokenInput").value); $("#tokenDialog").close(); loadAll(); });
+$("#profileGuideButton").addEventListener("click", () => $("#profileGuideDialog").showModal());
+$("#closeProfileGuideButton").addEventListener("click", () => $("#profileGuideDialog").close());
 $("#addAccountButton").addEventListener("click", showImport);
 $("#accountForm").addEventListener("submit", (event) => { event.preventDefault(); $("#accountDialog").close(); importAccount(); });
 $("#scanButton").addEventListener("click", scanAll);

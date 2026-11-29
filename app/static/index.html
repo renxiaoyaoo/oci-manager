@@ -40,6 +40,7 @@
           <p>默认账户是所有配置比较的基准。</p>
         </div>
         <div class="inline-actions">
+          <button class="ghost" id="profileGuideButton" type="button">接入指南</button>
           <button class="ghost" id="refreshCostButton" type="button">读取总费用</button>
           <button class="primary" id="addAccountButton" type="button">导入 Profile</button>
         </div>
@@ -76,10 +77,48 @@
   <dialog id="accountDialog">
     <form method="dialog" id="accountForm">
       <h2>导入 OCI Profile</h2>
+      <p>Profile 是保存在 Pi 上的 OCI API 凭据配置段。导入只登记该配置，不会把私钥发送到浏览器。</p>
       <label>Profile<select id="profileInput" required></select></label>
       <label>显示名称<input id="displayNameInput" maxlength="128" placeholder="可选"></label>
       <div class="dialog-actions"><button value="cancel" class="ghost">取消</button><button value="default" class="primary">连接并导入</button></div>
     </form>
+  </dialog>
+
+  <dialog id="profileGuideDialog" class="wide-dialog">
+    <div class="guide-content">
+      <h2>接入 OCI 账户</h2>
+      <p>一个 Profile 对应一组 OCI API 身份信息。每个需要对比的账户都要有一个完整且名称唯一的 Profile。</p>
+      <ol>
+        <li>
+          <strong>在 OCI 控制台生成 API 签名密钥</strong>
+          <span>进入用户设置 → API Keys → Add API Key，下载私钥，并复制控制台显示的 Configuration File Preview。</span>
+        </li>
+        <li>
+          <strong>把文件放到 Pi</strong>
+          <span>将 <code>config</code> 和每个账户的 <code>.pem</code> 私钥放进部署配置的 <code>OCI_CONFIG_DIR</code>。当前部署使用项目目录下的 <code>runtime/oci/</code>。</span>
+        </li>
+        <li>
+          <strong>检查配置格式</strong>
+          <span>容器内密钥路径必须以 <code>/oci/</code> 开头；多个账户使用不同的段名和密钥文件。</span>
+        </li>
+      </ol>
+      <pre class="config-example"><code>[DEFAULT]
+user=ocid1.user.oc1..example
+fingerprint=aa:bb:cc:dd
+tenancy=ocid1.tenancy.oc1..example
+region=ap-tokyo-1
+key_file=/oci/default.pem
+
+[ACCOUNT_2]
+user=ocid1.user.oc1..example2
+fingerprint=11:22:33:44
+tenancy=ocid1.tenancy.oc1..example2
+region=ap-osaka-1
+key_file=/oci/account-2.pem</code></pre>
+      <p class="security-note">建议将配置和私钥权限设为 <code>600</code>。不要把真实 OCID、指纹或私钥提交到 Git。文件就位后无需重启，点击“导入 Profile”即可看到段名。</p>
+      <p><a href="https://docs.oracle.com/en-us/iaas/Content/API/Concepts/apisigningkey.htm" target="_blank" rel="noopener noreferrer">Oracle：生成 API 签名密钥</a> · <a href="https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdkconfig.htm" target="_blank" rel="noopener noreferrer">Oracle：配置文件格式</a></p>
+      <div class="dialog-actions"><button id="closeProfileGuideButton" class="primary" type="button">知道了</button></div>
+    </div>
   </dialog>
 
   <dialog id="previewDialog" class="wide-dialog">

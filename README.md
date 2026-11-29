@@ -19,6 +19,47 @@ selected supported differences, and shows the latest known monthly total cost.
 The app intentionally has no snapshots, backup, rollback, resource lifecycle
 management, free-tier forecasting, or notification subsystem.
 
+## What is an OCI Profile?
+
+An OCI Profile is a named section in the OCI SDK/CLI `config` file. It contains
+the user OCID, tenancy OCID, API key fingerprint, region, and path to the PEM
+private key used to sign API requests. It is not an OCI Console password and it
+is not uploaded through this application's web interface.
+
+For each OCI account:
+
+1. In OCI Console, open the user's settings, choose **API Keys**, add an API
+   signing key, download the private key, and copy the generated configuration
+   file preview. See Oracle's guides for [API signing
+   keys](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/apisigningkey.htm)
+   and the [SDK configuration
+   file](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdkconfig.htm).
+2. Put the private keys and a file named `config` in `OCI_CONFIG_DIR`. Never
+   commit these files. Restrict them to the deployment user, for example with
+   mode `600`.
+3. Use a complete, unique section for each account. Paths in this Docker
+   deployment must point to `/oci/<key-name>.pem`:
+
+```ini
+[DEFAULT]
+user=ocid1.user.oc1..example
+fingerprint=aa:bb:cc:dd
+tenancy=ocid1.tenancy.oc1..example
+region=ap-tokyo-1
+key_file=/oci/default.pem
+
+[ACCOUNT_2]
+user=ocid1.user.oc1..example2
+fingerprint=11:22:33:44
+tenancy=ocid1.tenancy.oc1..example2
+region=ap-osaka-1
+key_file=/oci/account-2.pem
+```
+
+After the files are present, select **Import Profile** in the web interface.
+Importing records the profile name and reads OCI through the mounted files; it
+does not copy the private key into the database or browser.
+
 ## Run on the Pi
 
 1. Copy `.env.example` to `.env`.
