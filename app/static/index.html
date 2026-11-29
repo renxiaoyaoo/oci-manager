@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>OCI Manager</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261130-1">
+  <link rel="stylesheet" href="/static/styles.css?v=20261130-2">
 </head>
 <body>
   <header class="topbar">
@@ -39,7 +39,7 @@
           <p>默认账户作为配置基准。<a href="#profile-guide" id="profileGuideLink" class="help-link">接入说明</a></p>
         </div>
         <div class="inline-actions">
-          <button class="ghost" id="scanButton" type="button">扫描配置</button>
+          <button class="ghost" id="scanButton" type="button" title="读取所有官方 Resource Discovery 支持的服务，可能需要几分钟">全面扫描</button>
           <button class="ghost" id="refreshCostButton" type="button">读取总费用</button>
           <button class="ghost" id="exportAllButton" type="button">导出全部凭据</button>
           <button class="primary" id="addAccountButton" type="button">添加账户</button>
@@ -52,11 +52,14 @@
       <div class="section-heading">
         <div>
           <h2>相对默认账户的差异</h2>
-          <p>只列出不一致项；相同配置不会重复显示。</p>
+          <p>只列出不一致项；相同配置不会重复显示。<span id="differenceVisibleCount"></span></p>
         </div>
-        <button class="primary" id="previewButton" type="button" disabled>预览同步</button>
+        <div class="difference-tools">
+          <input id="differenceSearchInput" type="search" placeholder="筛选账户、服务或配置" aria-label="筛选配置差异">
+          <button class="primary" id="previewButton" type="button" disabled>预览同步</button>
+        </div>
       </div>
-      <div class="coverage-banner">当前读取：登录安全策略、安全列表与 NSG、资源配额。目标缺少资源或无法可靠对应时只读，不会自动创建。</div>
+      <div class="coverage-banner">全面扫描读取 Oracle Resource Discovery 支持的全部服务，并覆盖每个订阅区域与可访问 compartment。无权限、官方不支持及敏感不可返回字段会标记为读取缺口；仅有安全适配器的项目可同步。</div>
       <div class="table-wrap">
         <table>
           <thead><tr><th class="select-col"></th><th>目标账户</th><th>类别</th><th>配置</th><th>差异</th><th>操作</th></tr></thead>
@@ -141,7 +144,19 @@ key_file=/Users/example/.oci/oci_api_key.pem</code></pre>
     </div>
   </dialog>
 
+  <dialog id="differenceDetailDialog" class="wide-dialog">
+    <div>
+      <h2>配置差异</h2>
+      <p id="differenceDetailTitle" class="resource-key"></p>
+      <div class="difference-values">
+        <article class="preview-item"><strong>默认账户</strong><pre id="differenceBaseline"></pre></article>
+        <article class="preview-item"><strong>目标账户</strong><pre id="differenceTarget"></pre></article>
+      </div>
+      <div class="dialog-actions"><button id="closeDifferenceDetailButton" class="primary" type="button">关闭</button></div>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/static/app.js?v=20261130-1" defer></script>
+  <script src="/static/app.js?v=20261130-3" defer></script>
 </body>
 </html>

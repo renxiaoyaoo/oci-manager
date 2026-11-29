@@ -207,7 +207,12 @@ def test_account(account_id: str, _: Protected) -> dict[str, object]:
 
 @app.post("/api/v1/scans", status_code=201)
 def scan(payload: ScanRequest, _: Protected) -> dict[str, object]:
-    return {"items": services.scan_accounts(payload.account_ids)}
+    return {"run": services.start_scan_run(payload.account_ids)}
+
+
+@app.get("/api/v1/scan-runs/{run_id}")
+def scan_run(run_id: str, _: Protected) -> dict[str, object]:
+    return {"run": services.get_scan_run(run_id)}
 
 
 @app.get("/api/v1/scans/{scan_id}")

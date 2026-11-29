@@ -1,4 +1,4 @@
-const state = { accounts: [], differences: [], selected: new Set(), preview: null, authMode: "token" };
+const state = { accounts: [], differences: [], selected: new Set(), preview: null, authMode: "token", differenceQuery: "" };
 const $ = (selector) => document.querySelector(selector);
 
 function token() { return sessionStorage.getItem("ociManagerToken") || ""; }
@@ -120,8 +120,14 @@ function renderAccounts() {
     }
     const scan = document.createElement("div");
     scan.className = "scan-summary";
+    const discovery = account.scan?.components?.resource_discovery;
+    const authorizationGaps = (discovery?.details || []).reduce((total, scope) => total + Number(scope.error_counts?.NotAuthorizedOrNotFound || 0) + Number(scope.error_counts?.Forbidden || 0), 0);
+    const parseGaps = (discovery?.details || []).reduce((total, scope) => total + Number(scope.parse_errors || 0), 0);
+    const gapText = [authorizationGaps ? `授权拒绝 ${authorizationGaps}` : "", parseGaps ? `解析失败 ${parseGaps}` : ""].filter(Boolean).join(" · ");
     scan.textContent = account.scan
-      ? `已读取：登录策略 ${scanCount(account.scan.components, "authentication_policy")} · 网络安全 ${scanCount(account.scan.components, "network_security")} · 配额 ${scanCount(account.scan.components, "quotas")}`
+      ? discovery
+        ? `全面读取 ${scanCount(account.scan.components, "resource_discovery")} 项 · 官方支持 ${discovery.supported_services ?? "—"} 个服务 · ${discovery.scopes ?? "—"} 个范围${discovery.status === "ok" ? "" : `（有缺口${gapText ? `：${gapText}` : ""}）`}`
+        : `基础读取：登录策略 ${scanCount(account.scan.components, "authentication_policy")} · 网络安全 ${scanCount(account.scan.components, "network_security")} · 配额 ${scanCount(account.scan.components, "quotas")}`
       : "尚未扫描配置";
     card.append(header, badges, details, scan, actions);
     grid.append(card);
@@ -131,14 +137,19 @@ function renderAccounts() {
 function renderDifferences() {
   const body = $("#differencesBody");
   body.replaceChildren();
+  const query = state.differenceQuery.trim().toLocaleLowerCase();
+  const visibleItems = query
+    ? state.differences.filter((item) => [item.target_display_name, item.category, item.resource_type, item.resource_key, item.change_type].join(" ").toLocaleLowerCase().includes(query))
+    : state.differences;
+  $("#differenceVisibleCount").textContent = `显示 ${visibleItems.length} / ${state.differences.length}`;
   const selectedTarget = state.differences.find((item) => state.selected.has(item.id))?.target_account_id;
-  if (!state.differences.length) {
+  if (!visibleItems.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 6; cell.className = "empty"; cell.textContent = "没有差异，或账户尚未完成扫描。";
+    cell.colSpan = 6; cell.className = "empty"; cell.textContent = state.differences.length ? "没有匹配的差异。" : "没有差异，或账户尚未完成扫描。";
     row.append(cell); body.append(row);
   }
-  for (const item of state.differences) {
+  for (const item of visibleItems) {
     const row = document.createElement("tr");
     const selectCell = document.createElement("td");
     const checkbox = document.createElement("input");
@@ -163,11 +174,20 @@ function renderDifferences() {
     });
     const status = document.createElement("td");
     status.className = `status-text${item.sync_supported ? " syncable" : ""}`;
-    status.textContent = item.sync_supported ? "可同步" : "只读";
+    const statusLabel = document.createElement("span");
+    statusLabel.textContent = item.sync_supported ? "可同步" : "只读";
+    status.append(statusLabel, button("查看", "detail-button", () => showDifference(item)));
     row.append(status); body.append(row);
   }
   $("#previewButton").disabled = state.selected.size === 0;
   renderSummary();
+}
+
+function showDifference(item) {
+  $("#differenceDetailTitle").textContent = item.resource_key;
+  $("#differenceBaseline").textContent = JSON.stringify(item.baseline_value, null, 2) || "目标账户独有";
+  $("#differenceTarget").textContent = JSON.stringify(item.target_value, null, 2) || "目标账户缺少";
+  $("#differenceDetailDialog").showModal();
 }
 
 async function loadAll() {
@@ -291,10 +311,21 @@ async function removeAccount(id) {
 }
 
 async function scanAll() {
-  const node = $("#scanButton"); node.disabled = true; node.textContent = "扫描中…";
-  try { const data = await api("/api/v1/scans", { method: "POST", body: JSON.stringify({}) }); const failed = data.items.filter((item) => item.status !== "ok").length; toast(failed ? `扫描完成，${failed} 个账户失败。` : "扫描完成。"); await loadAll(); }
+  const node = $("#scanButton"); node.disabled = true; node.textContent = "全面扫描中…";
+  try {
+    let run = (await api("/api/v1/scans", { method: "POST", body: JSON.stringify({}) })).run;
+    toast("全面扫描已开始，可能需要几分钟。");
+    while (["queued", "running"].includes(run.status)) {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      run = (await api(`/api/v1/scan-runs/${run.id}`)).run;
+      node.textContent = `全面扫描中 ${run.items.length}/${state.accounts.length}`;
+    }
+    const failed = run.items.filter((item) => item.status !== "ok").length;
+    toast(run.status === "failed" ? "全面扫描失败。" : failed ? `扫描完成，${failed} 个账户存在读取缺口。` : "全面扫描完成。", run.status === "failed");
+    await loadAll();
+  }
   catch (error) { toast(error.message, true); }
-  finally { node.disabled = false; node.textContent = "扫描配置"; }
+  finally { node.disabled = false; node.textContent = "全面扫描"; }
 }
 
 async function refreshCosts() {
@@ -358,6 +389,8 @@ $("#exportAllButton").addEventListener("click", exportAllCredentials);
 $("#previewButton").addEventListener("click", createPreview);
 $("#cancelPreviewButton").addEventListener("click", () => $("#previewDialog").close());
 $("#runSyncButton").addEventListener("click", runSync);
+$("#closeDifferenceDetailButton").addEventListener("click", () => $("#differenceDetailDialog").close());
+$("#differenceSearchInput").addEventListener("input", (event) => { state.differenceQuery = event.target.value; renderDifferences(); });
 
 async function initializeApp() {
   try {

@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 import oci
+
+from . import resource_discovery
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -483,6 +485,23 @@ def scan_profile(profile_name: str, regions: list[str]) -> tuple[list[dict[str, 
     except Exception as exc:
         error = _service_error(exc)
         components["quotas"] = {"status": "unavailable", "error": error.code}
+
+    try:
+        discovered, discovery_status = resource_discovery.discover_profile(
+            config, regions, compartments
+        )
+        items.extend(discovered)
+        components["resource_discovery"] = discovery_status
+    except resource_discovery.DiscoveryUnavailable:
+        components["resource_discovery"] = {
+            "status": "unavailable",
+            "error": "DISCOVERY_PROVIDER_UNAVAILABLE",
+        }
+    except Exception:
+        components["resource_discovery"] = {
+            "status": "unavailable",
+            "error": "DISCOVERY_FAILED",
+        }
 
     return items, components
 

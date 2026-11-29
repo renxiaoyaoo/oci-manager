@@ -59,12 +59,18 @@ class ServiceTests(unittest.TestCase):
             ([scan_item("10.0.0.0/24")], {"network_security": {"status": "ok", "count": 1}}),
             ([scan_item("0.0.0.0/0")], {"network_security": {"status": "ok", "count": 1}}),
         ]
-        services.scan_accounts([first["id"], second["id"]])
+        progress = []
+        services.scan_accounts([first["id"], second["id"]], progress=progress.append)
+        self.assertEqual(len(progress), 2)
         differences = services.differences(second["id"])
         self.assertEqual(len(differences), 1)
         self.assertTrue(differences[0]["sync_supported"])
         preview = services.create_preview([differences[0]["id"]])
         self.assertEqual(preview["target_account_id"], second["id"])
+
+        with self.assertRaises(services.AppError) as context:
+            services.start_scan_run()
+        self.assertEqual(context.exception.code, "SCAN_COOLDOWN")
 
 
 if __name__ == "__main__":

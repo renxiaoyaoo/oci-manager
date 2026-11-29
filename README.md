@@ -8,8 +8,12 @@ selected supported differences, and shows the latest known monthly total cost.
 
 - Add and test OCI accounts by pasting the configuration preview and PEM key in the web UI.
 - Select one account as the comparison baseline.
-- Scan subscribed regions for authentication policy, Security Lists, NSGs, and
-  compartment quotas when the profile is authorized to read them.
+- Run OCI Terraform Provider Resource Discovery across the tenancy, every
+  accessible compartment, and every subscribed region. The coverage report
+  distinguishes complete, partial, unauthorized, timed-out, and unsupported
+  scopes instead of treating unread configuration as unchanged.
+- Keep dedicated readers for authentication policy, Security Lists, NSGs, and
+  compartment quotas so the existing Security List sync path remains safe.
 - Ignore account-specific identifiers and other non-semantic fields.
 - Sync existing Security List rules after a fresh-state check and verify by
   rereading OCI. Other resource types remain read-only until a safe adapter is
@@ -23,8 +27,9 @@ management, free-tier forecasting, or notification subsystem.
 
 An OCI Profile is a named section in the OCI SDK/CLI `config` file. It contains
 the user OCID, tenancy OCID, API key fingerprint, region, and path to the PEM
-private key used to sign API requests. It is not an OCI Console password and it
-is not uploaded through this application's web interface.
+private key used to sign API requests. It is not an OCI Console password. The
+authenticated web form stores it only in the private `OCI_CONFIG_DIR` mount;
+it is not written to the database, application logs, or Git.
 
 For each OCI account:
 
@@ -93,6 +98,7 @@ Important endpoints:
 - `PATCH /api/v1/accounts/{id}`
 - `POST /api/v1/accounts/{id}/connection-test`
 - `POST /api/v1/scans`
+- `GET /api/v1/scan-runs/{id}`
 - `GET /api/v1/differences`
 - `POST /api/v1/sync-previews`
 - `POST /api/v1/sync-jobs`

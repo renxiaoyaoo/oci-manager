@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from threading import Lock
+from typing import Any, Callable
 
 from . import oci_service
 from .database import json_dump, json_load, now_iso, read_connection, row_dict, transaction
@@ -14,6 +17,15 @@ class AppError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.status_code = status_code
+
+
+_scan_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="oci-full-scan")
+_scan_runs: dict[str, dict[str, Any]] = {}
+_scan_runs_lock = Lock()
+_full_scan_cooldown_hours = max(
+    0.0, float(os.environ.get("OCI_FULL_SCAN_COOLDOWN_HOURS", "12"))
+)
+_full_scan_cooldown = timedelta(hours=_full_scan_cooldown_hours)
 
 
 def _uuid() -> str:
@@ -274,7 +286,10 @@ def _save_scan(account: dict[str, Any], items: list[dict[str, Any]], components:
     return scan_id
 
 
-def scan_accounts(account_ids: list[str] | None = None) -> list[dict[str, Any]]:
+def scan_accounts(
+    account_ids: list[str] | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+) -> list[dict[str, Any]]:
     accounts = [get_account(value, include_private=True) for value in account_ids] if account_ids else [
         get_account(account["id"], include_private=True)
         for account in list_accounts()
@@ -287,7 +302,14 @@ def scan_accounts(account_ids: list[str] | None = None) -> list[dict[str, Any]]:
                 account["profile_name"], json_load(account["regions_json"], [account["home_region"]])
             )
             scan_id = _save_scan(account, items, components)
-            results.append({"account_id": account["id"], "scan_id": scan_id, "status": "ok"})
+            scan_status = (
+                "partial"
+                if any(value.get("status") != "ok" for value in components.values())
+                else "ok"
+            )
+            results.append(
+                {"account_id": account["id"], "scan_id": scan_id, "status": scan_status}
+            )
         except Exception as exc:
             error = exc.code if isinstance(exc, oci_service.OciOperationError) else "SCAN_FAILED"
             scan_id = _uuid()
@@ -304,7 +326,77 @@ def scan_accounts(account_ids: list[str] | None = None) -> list[dict[str, Any]]:
                     (error, now_iso(), account["id"]),
                 )
             results.append({"account_id": account["id"], "scan_id": scan_id, "status": "failed", "error": error})
+        if progress:
+            progress(dict(results[-1]))
     return results
+
+
+def _execute_scan_run(run_id: str, account_ids: list[str] | None) -> None:
+    with _scan_runs_lock:
+        _scan_runs[run_id]["status"] = "running"
+        _scan_runs[run_id]["started_at"] = now_iso()
+    try:
+        def record_progress(item: dict[str, Any]) -> None:
+            with _scan_runs_lock:
+                _scan_runs[run_id]["items"].append(item)
+
+        items = scan_accounts(account_ids, progress=record_progress)
+        status = "succeeded" if all(item["status"] == "ok" for item in items) else "partial"
+        with _scan_runs_lock:
+            _scan_runs[run_id].update(
+                status=status,
+                finished_at=now_iso(),
+            )
+    except Exception:
+        with _scan_runs_lock:
+            _scan_runs[run_id].update(
+                status="failed",
+                error="SCAN_FAILED",
+                finished_at=now_iso(),
+            )
+
+
+def start_scan_run(account_ids: list[str] | None = None) -> dict[str, Any]:
+    if _full_scan_cooldown:
+        with read_connection() as connection:
+            latest = connection.execute(
+                "SELECT MAX(started_at) AS started_at FROM scans WHERE status != 'failed'"
+            ).fetchone()["started_at"]
+        if latest:
+            elapsed = datetime.now(UTC) - datetime.fromisoformat(latest.replace("Z", "+00:00"))
+            if elapsed < _full_scan_cooldown:
+                retry_at = datetime.fromisoformat(latest.replace("Z", "+00:00")) + _full_scan_cooldown
+                raise AppError(
+                    "SCAN_COOLDOWN",
+                    "Full scan is limited to once every "
+                    f"{_full_scan_cooldown_hours:g} hours. "
+                    f"Try again after {retry_at.isoformat()}.",
+                    429,
+                )
+    with _scan_runs_lock:
+        if any(value["status"] in {"queued", "running"} for value in _scan_runs.values()):
+            raise AppError("SCAN_IN_PROGRESS", "A full scan is already running.", 409)
+        run_id = _uuid()
+        run = {
+            "id": run_id,
+            "status": "queued",
+            "created_at": now_iso(),
+            "started_at": None,
+            "finished_at": None,
+            "items": [],
+            "error": None,
+        }
+        _scan_runs[run_id] = run
+    _scan_executor.submit(_execute_scan_run, run_id, account_ids)
+    return dict(run)
+
+
+def get_scan_run(run_id: str) -> dict[str, Any]:
+    with _scan_runs_lock:
+        run = _scan_runs.get(run_id)
+        if run is None:
+            raise AppError("SCAN_RUN_NOT_FOUND", "Scan run was not found.", 404)
+        return dict(run)
 
 
 def get_scan(scan_id: str) -> dict[str, Any]:
