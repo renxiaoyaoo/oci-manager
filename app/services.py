@@ -102,6 +102,38 @@ def import_account(profile_name: str, display_name: str | None) -> dict[str, Any
     return get_account(account_id)
 
 
+def import_account_credentials(
+    profile_name: str,
+    display_name: str | None,
+    config_text: str,
+    private_key_pem: str,
+) -> dict[str, Any]:
+    receipt = None
+    try:
+        receipt = oci_service.save_managed_profile(profile_name, config_text, private_key_pem)
+        return import_account(profile_name, display_name)
+    except oci_service.OciOperationError as exc:
+        if receipt is not None:
+            oci_service.rollback_managed_profile(receipt)
+        status = 409 if exc.code == "OCI_PROFILE_EXISTS" else 422
+        if exc.code == "OCI_STORAGE_UNAVAILABLE":
+            status = 503
+        raise AppError(exc.code, str(exc), status) from exc
+    except Exception:
+        if receipt is not None:
+            oci_service.rollback_managed_profile(receipt)
+        raise
+
+
+def export_account_credentials(account_id: str) -> tuple[str, bytes]:
+    account = get_account(account_id, include_private=True)
+    try:
+        bundle = oci_service.export_profile_bundle(account["profile_name"])
+    except oci_service.OciOperationError as exc:
+        raise AppError(exc.code, str(exc), 422) from exc
+    return account["profile_name"], bundle
+
+
 def update_account(
     account_id: str,
     display_name: str | None,
@@ -453,4 +485,3 @@ def list_costs() -> list[dict[str, Any]]:
             """
         ).fetchall()
     return [dict(row) for row in rows]
-

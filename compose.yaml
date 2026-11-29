@@ -26,7 +26,7 @@ services:
       NO_PROXY: "${NO_PROXY:-127.0.0.1,localhost}"
     volumes:
       - ./data:/data
-      - "${OCI_CONFIG_DIR:?OCI_CONFIG_DIR is required}:/oci:ro"
+      - "${OCI_CONFIG_DIR:?OCI_CONFIG_DIR is required}:/oci"
     security_opt:
       - no-new-privileges:true
     cap_drop:

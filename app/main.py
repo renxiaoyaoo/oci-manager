@@ -7,12 +7,19 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import oci_service, services
 from .database import initialize, read_connection
-from .schemas import AccountImport, AccountUpdate, PreviewRequest, ScanRequest, SyncRequest
+from .schemas import (
+    AccountCredentialImport,
+    AccountImport,
+    AccountUpdate,
+    PreviewRequest,
+    ScanRequest,
+    SyncRequest,
+)
 from .settings import settings
 
 
@@ -138,6 +145,20 @@ def import_account(payload: AccountImport, _: Protected) -> dict[str, object]:
     return {"account": services.import_account(payload.profile_name, payload.display_name)}
 
 
+@app.post("/api/v1/accounts/from-credentials", status_code=201)
+def import_account_credentials(
+    payload: AccountCredentialImport, _: Protected
+) -> dict[str, object]:
+    return {
+        "account": services.import_account_credentials(
+            payload.profile_name,
+            payload.display_name,
+            payload.config_text,
+            payload.private_key_pem,
+        )
+    }
+
+
 @app.patch("/api/v1/accounts/{account_id}")
 def update_account(account_id: str, payload: AccountUpdate, _: Protected) -> dict[str, object]:
     return {
@@ -150,6 +171,20 @@ def update_account(account_id: str, payload: AccountUpdate, _: Protected) -> dic
 @app.delete("/api/v1/accounts/{account_id}", status_code=204)
 def delete_account(account_id: str, _: Protected) -> None:
     services.delete_account(account_id)
+
+
+@app.get("/api/v1/accounts/{account_id}/credentials/export")
+def export_account_credentials(account_id: str, _: Protected) -> Response:
+    profile_name, bundle = services.export_account_credentials(account_id)
+    return Response(
+        content=bundle,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="oci-{profile_name}.zip"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @app.post("/api/v1/accounts/{account_id}/connection-test")

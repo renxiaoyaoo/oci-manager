@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>OCI Manager</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261129-2">
+  <link rel="stylesheet" href="/static/styles.css?v=20261129-3">
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
         <div class="inline-actions">
           <button class="ghost" id="profileGuideButton" type="button">接入指南</button>
           <button class="ghost" id="refreshCostButton" type="button">读取总费用</button>
-          <button class="primary" id="addAccountButton" type="button">导入 Profile</button>
+          <button class="primary" id="addAccountButton" type="button">添加账户</button>
         </div>
       </div>
       <div id="accountsGrid" class="account-grid" aria-live="polite"></div>
@@ -74,32 +74,49 @@
     </form>
   </dialog>
 
+  <dialog id="credentialDialog" class="wide-dialog">
+    <form id="credentialForm">
+      <h2>添加 OCI 账户</h2>
+      <p>粘贴 OCI 控制台给出的配置预览和下载的 PEM 私钥，系统会验证凭据并安全保存。</p>
+      <label>Profile 名称<input id="credentialProfileInput" maxlength="128" pattern="[A-Za-z0-9_.-]+" value="DEFAULT" autocomplete="off" required></label>
+      <label>显示名称<input id="credentialDisplayNameInput" maxlength="128" placeholder="可选，例如：主账户" autocomplete="off"></label>
+      <label>Configuration File Preview<textarea id="configTextInput" class="code-input" rows="7" autocomplete="off" spellcheck="false" placeholder="[DEFAULT]&#10;user=ocid1.user...&#10;fingerprint=...&#10;tenancy=ocid1.tenancy...&#10;region=ap-tokyo-1&#10;key_file=..." required></textarea></label>
+      <label>PEM 私钥<textarea id="privateKeyInput" class="code-input" rows="7" autocomplete="off" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----" required></textarea></label>
+      <p class="security-note compact-note">私钥仅通过当前受 Cloudflare Access 保护的连接提交，保存权限为 <code>600</code>；不会写入数据库、日志或返回浏览器。</p>
+      <div class="dialog-actions">
+        <button id="existingProfileButton" class="ghost" type="button">导入已有 Profile</button>
+        <button id="cancelCredentialButton" class="ghost" type="button">取消</button>
+        <button id="saveCredentialButton" class="primary" type="submit">保存并连接</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="accountDialog">
-    <form method="dialog" id="accountForm">
-      <h2>导入 OCI Profile</h2>
-      <p>Profile 是保存在 Pi 上的 OCI API 凭据配置段。导入只登记该配置，不会把私钥发送到浏览器。</p>
+    <form id="accountForm">
+      <h2>导入已有 Profile</h2>
+      <p>仅用于已手动放入部署目录的 OCI Profile。</p>
       <label>Profile<select id="profileInput" required></select></label>
       <label>显示名称<input id="displayNameInput" maxlength="128" placeholder="可选"></label>
-      <div class="dialog-actions"><button value="cancel" class="ghost">取消</button><button value="default" class="primary">连接并导入</button></div>
+      <div class="dialog-actions"><button id="cancelExistingProfileButton" class="ghost" type="button">取消</button><button class="primary" type="submit">连接并导入</button></div>
     </form>
   </dialog>
 
   <dialog id="profileGuideDialog" class="wide-dialog">
     <div class="guide-content">
       <h2>接入 OCI 账户</h2>
-      <p>一个 Profile 对应一组 OCI API 身份信息。每个需要对比的账户都要有一个完整且名称唯一的 Profile。</p>
+      <p>无需操作 Pi 文件。每个账户只需从 OCI 控制台复制配置预览，并粘贴对应的 PEM 私钥。</p>
       <ol>
         <li>
           <strong>在 OCI 控制台生成 API 签名密钥</strong>
           <span>进入用户设置 → API Keys → Add API Key，下载私钥，并复制控制台显示的 Configuration File Preview。</span>
         </li>
         <li>
-          <strong>把文件放到 Pi</strong>
-          <span>将 <code>config</code> 和每个账户的 <code>.pem</code> 私钥放进部署配置的 <code>OCI_CONFIG_DIR</code>。当前部署使用项目目录下的 <code>runtime/oci/</code>。</span>
+          <strong>在本页面点击“添加账户”</strong>
+          <span>填写唯一的 Profile 名称，然后粘贴 Configuration File Preview 和刚下载的 PEM 私钥。</span>
         </li>
         <li>
-          <strong>检查配置格式</strong>
-          <span>容器内密钥路径必须以 <code>/oci/</code> 开头；多个账户使用不同的段名和密钥文件。</span>
+          <strong>保存并连接</strong>
+          <span>系统会校验格式和私钥、测试 OCI 连接，再自动保存。第二个账户请换一个 Profile 名称，例如 <code>ACCOUNT_2</code>。</span>
         </li>
       </ol>
       <pre class="config-example"><code>[DEFAULT]
@@ -107,15 +124,8 @@ user=ocid1.user.oc1..example
 fingerprint=aa:bb:cc:dd
 tenancy=ocid1.tenancy.oc1..example
 region=ap-tokyo-1
-key_file=/oci/default.pem
-
-[ACCOUNT_2]
-user=ocid1.user.oc1..example2
-fingerprint=11:22:33:44
-tenancy=ocid1.tenancy.oc1..example2
-region=ap-osaka-1
-key_file=/oci/account-2.pem</code></pre>
-      <p class="security-note">建议将配置和私钥权限设为 <code>600</code>。不要把真实 OCID、指纹或私钥提交到 Git。文件就位后无需重启，点击“导入 Profile”即可看到段名。</p>
+key_file=/Users/example/.oci/oci_api_key.pem</code></pre>
+      <p class="security-note">配置里的 <code>key_file</code> 路径无需修改，系统会替换成安全的容器内路径。真实 OCID、指纹和私钥不会提交到 Git。</p>
       <p><a href="https://docs.oracle.com/en-us/iaas/Content/API/Concepts/apisigningkey.htm" target="_blank" rel="noopener noreferrer">Oracle：生成 API 签名密钥</a> · <a href="https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdkconfig.htm" target="_blank" rel="noopener noreferrer">Oracle：配置文件格式</a></p>
       <div class="dialog-actions"><button id="closeProfileGuideButton" class="primary" type="button">知道了</button></div>
     </div>
@@ -131,6 +141,6 @@ key_file=/oci/account-2.pem</code></pre>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/static/app.js?v=20261129-2" defer></script>
+  <script src="/static/app.js?v=20261129-3" defer></script>
 </body>
 </html>

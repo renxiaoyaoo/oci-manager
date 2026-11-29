@@ -6,7 +6,7 @@ selected supported differences, and shows the latest known monthly total cost.
 
 ## Scope
 
-- Import and test profiles from a read-only mounted OCI config directory.
+- Add and test OCI accounts by pasting the configuration preview and PEM key in the web UI.
 - Select one account as the comparison baseline.
 - Scan subscribed regions for authentication policy, Security Lists, NSGs, and
   compartment quotas when the profile is authorized to read them.
@@ -34,11 +34,11 @@ For each OCI account:
    keys](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/apisigningkey.htm)
    and the [SDK configuration
    file](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdkconfig.htm).
-2. Put the private keys and a file named `config` in `OCI_CONFIG_DIR`. Never
-   commit these files. Restrict them to the deployment user, for example with
-   mode `600`.
-3. Use a complete, unique section for each account. Paths in this Docker
-   deployment must point to `/oci/<key-name>.pem`:
+2. Open the web UI, choose **Add account**, then paste the Configuration File
+   Preview and matching PEM private key. The app validates the credentials and
+   stores them in `OCI_CONFIG_DIR` with mode `600`.
+3. Give each account a unique Profile name. The pasted `key_file` path does not
+   need editing because the app replaces it with its managed container path:
 
 ```ini
 [DEFAULT]
@@ -46,25 +46,18 @@ user=ocid1.user.oc1..example
 fingerprint=aa:bb:cc:dd
 tenancy=ocid1.tenancy.oc1..example
 region=ap-tokyo-1
-key_file=/oci/default.pem
-
-[ACCOUNT_2]
-user=ocid1.user.oc1..example2
-fingerprint=11:22:33:44
-tenancy=ocid1.tenancy.oc1..example2
-region=ap-osaka-1
-key_file=/oci/account-2.pem
+key_file=/Users/example/.oci/oci_api_key.pem
 ```
 
-After the files are present, select **Import Profile** in the web interface.
-Importing records the profile name and reads OCI through the mounted files; it
-does not copy the private key into the database or browser.
+The previous file-based workflow remains under **Import existing Profile** for
+advanced compatibility. Private keys are never stored in the database, logs,
+or API responses.
 
 ## Run on the Pi
 
 1. Copy `.env.example` to `.env`.
-2. Set `OCI_CONFIG_DIR` to the directory containing OCI `config` and its key
-   files. The directory is mounted read-only at `/oci`.
+2. Set `OCI_CONFIG_DIR` to the private directory used for managed OCI credentials.
+   The directory is writable only so the authenticated UI can save profiles.
 3. Choose an authentication mode. `token` requires a long `APP_API_TOKEN`;
    `cloudflare_access` trusts the authenticated identity header injected by
    Cloudflare Access and should only be used with a loopback-bound origin.
@@ -94,6 +87,8 @@ Other `/api/v1` endpoints require either `Authorization: Bearer
 Important endpoints:
 
 - `POST /api/v1/accounts/import`
+- `POST /api/v1/accounts/from-credentials`
+- `GET /api/v1/accounts/{id}/credentials/export`
 - `PATCH /api/v1/accounts/{id}`
 - `POST /api/v1/accounts/{id}/connection-test`
 - `POST /api/v1/scans`

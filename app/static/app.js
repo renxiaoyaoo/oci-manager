@@ -66,7 +66,7 @@ function renderAccounts() {
   if (!state.accounts.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
-    empty.textContent = "尚未导入 OCI Profile。";
+    empty.textContent = "尚未添加 OCI 账户。点击“添加账户”并粘贴配置即可。";
     grid.append(empty);
     return;
   }
@@ -102,6 +102,7 @@ function renderAccounts() {
     const actions = document.createElement("div");
     actions.className = "card-actions";
     actions.append(button("测试连接", "ghost", () => testAccount(account.id)));
+    actions.append(button("导出凭据", "ghost", () => exportCredentials(account)));
     if (!account.is_default) {
       actions.append(button("设为默认", "ghost", () => setDefault(account.id)));
       actions.append(button("移除", "ghost", () => removeAccount(account.id)));
@@ -171,7 +172,11 @@ async function loadAll() {
   }
 }
 
-async function showImport() {
+function showCredentialImport() {
+  $("#credentialDialog").showModal();
+}
+
+async function showExistingImport() {
   try {
     const data = await api("/api/v1/profiles");
     const select = $("#profileInput");
@@ -180,8 +185,36 @@ async function showImport() {
       const option = document.createElement("option"); option.value = profile; option.textContent = profile; select.append(option);
     }
     if (!data.items.length) throw new Error("挂载的 OCI 配置中没有可用 Profile。");
+    $("#credentialDialog").close();
     $("#accountDialog").showModal();
   } catch (error) { toast(error.message, true); }
+}
+
+async function importCredentials() {
+  const button = $("#saveCredentialButton");
+  button.disabled = true;
+  button.textContent = "验证并连接中…";
+  try {
+    await api("/api/v1/accounts/from-credentials", {
+      method: "POST",
+      body: JSON.stringify({
+        profile_name: $("#credentialProfileInput").value.trim(),
+        display_name: $("#credentialDisplayNameInput").value.trim() || null,
+        config_text: $("#configTextInput").value,
+        private_key_pem: $("#privateKeyInput").value,
+      }),
+    });
+    $("#privateKeyInput").value = "";
+    $("#configTextInput").value = "";
+    $("#credentialDialog").close();
+    toast("账户已保存并连接成功。");
+    await loadAll();
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    button.disabled = false;
+    button.textContent = "保存并连接";
+  }
 }
 
 async function importAccount() {
@@ -194,6 +227,28 @@ async function importAccount() {
 async function testAccount(id) {
   try { await api(`/api/v1/accounts/${id}/connection-test`, { method: "POST" }); toast("连接测试成功。"); await loadAll(); }
   catch (error) { toast(error.message, true); }
+}
+
+async function exportCredentials(account) {
+  if (!confirm(`将下载 ${account.display_name} 的配置和 PEM 私钥，请妥善保存。继续吗？`)) return;
+  try {
+    const headers = {};
+    if (state.authMode === "token") headers.Authorization = `Bearer ${token()}`;
+    const response = await fetch(`/api/v1/accounts/${account.id}/credentials/export`, { headers, cache: "no-store" });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error?.message || `Request failed: ${response.status}`);
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `oci-${account.profile_name}.zip`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast("凭据已导出，请安全保存下载文件。");
+  } catch (error) { toast(error.message, true); }
 }
 
 async function setDefault(id) {
@@ -260,7 +315,14 @@ $("#tokenButton").addEventListener("click", () => { $("#tokenInput").value = tok
 $("#tokenForm").addEventListener("submit", (event) => { event.preventDefault(); sessionStorage.setItem("ociManagerToken", $("#tokenInput").value); $("#tokenDialog").close(); loadAll(); });
 $("#profileGuideButton").addEventListener("click", () => $("#profileGuideDialog").showModal());
 $("#closeProfileGuideButton").addEventListener("click", () => $("#profileGuideDialog").close());
-$("#addAccountButton").addEventListener("click", showImport);
+$("#addAccountButton").addEventListener("click", showCredentialImport);
+$("#cancelCredentialButton").addEventListener("click", () => {
+  $("#privateKeyInput").value = "";
+  $("#credentialDialog").close();
+});
+$("#existingProfileButton").addEventListener("click", showExistingImport);
+$("#credentialForm").addEventListener("submit", (event) => { event.preventDefault(); importCredentials(); });
+$("#cancelExistingProfileButton").addEventListener("click", () => $("#accountDialog").close());
 $("#accountForm").addEventListener("submit", (event) => { event.preventDefault(); $("#accountDialog").close(); importAccount(); });
 $("#scanButton").addEventListener("click", scanAll);
 $("#refreshCostButton").addEventListener("click", refreshCosts);
