@@ -1,4 +1,4 @@
-# OCI Account Config Sync
+# OCI Manager
 
 A small self-hosted application that compares OCI account configuration against
 one default account, highlights meaningful differences, applies explicitly
@@ -64,6 +64,6 @@ Important endpoints:
 python -m venv .venv
 .venv/bin/pip install -r requirements.lock
 APP_API_TOKEN=development-token-please-change \
-APP_DATABASE_PATH=/tmp/oci-config-sync.db \
+APP_DATABASE_PATH=/tmp/oci-manager.db \
 python -m unittest discover -s tests -v
 ```

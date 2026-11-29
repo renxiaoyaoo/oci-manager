@@ -33,7 +33,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="OCI Account Config Sync",
+    title="OCI Manager",
     version="0.1.0",
     lifespan=lifespan,
     docs_url=None,
@@ -168,4 +168,3 @@ def costs(
     refresh: bool = Query(default=False),
 ) -> dict[str, object]:
     return {"items": services.refresh_costs() if refresh else services.list_costs()}
-

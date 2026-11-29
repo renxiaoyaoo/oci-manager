@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-TEST_DB = Path(tempfile.gettempdir()) / "oci-config-sync-tests.db"
+TEST_DB = Path(tempfile.gettempdir()) / "oci-manager-tests.db"
 os.environ["APP_DATABASE_PATH"] = str(TEST_DB)
 os.environ["APP_API_TOKEN"] = "test-token-longer-than-sixteen"
 
@@ -69,4 +69,3 @@ class ServiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

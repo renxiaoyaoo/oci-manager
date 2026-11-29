@@ -1,7 +1,7 @@
 const state = { accounts: [], differences: [], selected: new Set(), preview: null };
 const $ = (selector) => document.querySelector(selector);
 
-function token() { return sessionStorage.getItem("ociConfigToken") || ""; }
+function token() { return sessionStorage.getItem("ociManagerToken") || ""; }
 
 async function api(path, options = {}) {
   const headers = { ...(options.headers || {}), Authorization: `Bearer ${token()}` };
@@ -253,7 +253,7 @@ document.querySelectorAll(".tab").forEach((node) => node.addEventListener("click
 }));
 
 $("#tokenButton").addEventListener("click", () => { $("#tokenInput").value = token(); $("#tokenDialog").showModal(); });
-$("#tokenForm").addEventListener("submit", (event) => { event.preventDefault(); sessionStorage.setItem("ociConfigToken", $("#tokenInput").value); $("#tokenDialog").close(); loadAll(); });
+$("#tokenForm").addEventListener("submit", (event) => { event.preventDefault(); sessionStorage.setItem("ociManagerToken", $("#tokenInput").value); $("#tokenDialog").close(); loadAll(); });
 $("#addAccountButton").addEventListener("click", showImport);
 $("#accountForm").addEventListener("submit", (event) => { event.preventDefault(); $("#accountDialog").close(); importAccount(); });
 $("#scanButton").addEventListener("click", scanAll);
@@ -263,4 +263,3 @@ $("#cancelPreviewButton").addEventListener("click", () => $("#previewDialog").cl
 $("#runSyncButton").addEventListener("click", runSync);
 
 loadAll();
-
