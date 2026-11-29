@@ -1,10 +1,11 @@
-const state = { accounts: [], differences: [], selected: new Set(), preview: null };
+const state = { accounts: [], differences: [], selected: new Set(), preview: null, authMode: "token" };
 const $ = (selector) => document.querySelector(selector);
 
 function token() { return sessionStorage.getItem("ociManagerToken") || ""; }
 
 async function api(path, options = {}) {
-  const headers = { ...(options.headers || {}), Authorization: `Bearer ${token()}` };
+  const headers = { ...(options.headers || {}) };
+  if (state.authMode === "token") headers.Authorization = `Bearer ${token()}`;
   if (options.body) headers["Content-Type"] = "application/json";
   const response = await fetch(path, { ...options, headers });
   if (response.status === 204) return null;
@@ -151,7 +152,7 @@ function renderDifferences() {
 }
 
 async function loadAll() {
-  if (!token()) { $("#tokenDialog").showModal(); return; }
+  if (state.authMode === "token" && !token()) { $("#tokenDialog").showModal(); return; }
   try {
     const [accounts, differences] = await Promise.all([api("/api/v1/accounts"), api("/api/v1/differences").catch((error) => {
       if (["DEFAULT_REQUIRED", "SCAN_REQUIRED"].includes(error.code)) return { items: [] };
@@ -162,7 +163,7 @@ async function loadAll() {
     state.selected.clear();
     renderAccounts(); renderDifferences(); renderSummary();
   } catch (error) {
-    if (["AUTH_REQUIRED", "AUTH_INVALID"].includes(error.code)) $("#tokenDialog").showModal();
+    if (state.authMode === "token" && ["AUTH_REQUIRED", "AUTH_INVALID"].includes(error.code)) $("#tokenDialog").showModal();
     toast(error.message, true);
   }
 }
@@ -262,4 +263,17 @@ $("#previewButton").addEventListener("click", createPreview);
 $("#cancelPreviewButton").addEventListener("click", () => $("#previewDialog").close());
 $("#runSyncButton").addEventListener("click", runSync);
 
-loadAll();
+async function initializeApp() {
+  try {
+    const response = await fetch("/api/v1/auth-mode");
+    if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+    const data = await response.json();
+    state.authMode = data.mode;
+    $("#tokenButton").hidden = state.authMode !== "token";
+    await loadAll();
+  } catch (error) {
+    toast(`无法读取认证配置：${error.message}`, true);
+  }
+}
+
+initializeApp();

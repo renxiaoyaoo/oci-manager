@@ -27,8 +27,10 @@ STATIC_DIR = Path(__file__).parent / "static"
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize()
-    if len(settings.api_token) < 16:
+    if settings.auth_mode == "token" and len(settings.api_token) < 16:
         logger.warning("APP_API_TOKEN is missing or shorter than 16 characters; protected API is disabled")
+    elif settings.auth_mode not in {"token", "cloudflare_access"}:
+        logger.warning("APP_AUTH_MODE is unsupported; protected API is disabled")
     yield
 
 
@@ -42,7 +44,20 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
-def require_token(authorization: Annotated[str | None, Header()] = None) -> None:
+def require_auth(
+    authorization: Annotated[str | None, Header()] = None,
+    cf_access_authenticated_user_email: Annotated[
+        str | None, Header(alias="Cf-Access-Authenticated-User-Email")
+    ] = None,
+) -> None:
+    if settings.auth_mode == "cloudflare_access":
+        if not cf_access_authenticated_user_email:
+            raise services.AppError(
+                "AUTH_REQUIRED", "A valid Cloudflare Access session is required.", 401
+            )
+        return
+    if settings.auth_mode != "token":
+        raise services.AppError("AUTH_NOT_CONFIGURED", "API authentication is not configured.", 503)
     if len(settings.api_token) < 16:
         raise services.AppError("AUTH_NOT_CONFIGURED", "API authentication is not configured.", 503)
     prefix = "Bearer "
@@ -53,7 +68,7 @@ def require_token(authorization: Annotated[str | None, Header()] = None) -> None
         raise services.AppError("AUTH_INVALID", "The Bearer token is invalid.", 401)
 
 
-Protected = Annotated[None, Depends(require_token)]
+Protected = Annotated[None, Depends(require_auth)]
 
 
 @app.exception_handler(services.AppError)
@@ -93,6 +108,11 @@ def health() -> JSONResponse:
         return JSONResponse({"status": "ok", "database": "ok"})
     except Exception:
         return JSONResponse({"status": "unhealthy", "database": "unavailable"}, status_code=503)
+
+
+@app.get("/api/v1/auth-mode")
+def auth_mode() -> dict[str, str]:
+    return {"mode": settings.auth_mode}
 
 
 @app.get("/api/v1/profiles")

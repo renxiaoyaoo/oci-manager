@@ -24,16 +24,17 @@ management, free-tier forecasting, or notification subsystem.
 1. Copy `.env.example` to `.env`.
 2. Set `OCI_CONFIG_DIR` to the directory containing OCI `config` and its key
    files. The directory is mounted read-only at `/oci`.
-3. Set `APP_API_TOKEN` to a long random value. The browser keeps it only in
-   session storage.
+3. Choose an authentication mode. `token` requires a long `APP_API_TOKEN`;
+   `cloudflare_access` trusts the authenticated identity header injected by
+   Cloudflare Access and should only be used with a loopback-bound origin.
 4. Run `docker compose up -d --build`.
 5. Open `http://<pi-address>:8787` when LAN binding is enabled, or use the
    configured reverse proxy.
 
 The container uses host networking so it can reuse a Pi-local HTTP proxy for OCI
-access. The default bind address is `127.0.0.1`. Set
-`APP_BIND_ADDRESS=0.0.0.0` only when LAN access is intended and keep API
-authentication enabled.
+access. The default bind address is `127.0.0.1`. Keep this loopback binding when
+using Cloudflare Tunnel. Set `APP_BIND_ADDRESS=0.0.0.0` only when LAN access is
+intended and keep token authentication enabled.
 
 ## OCI profile paths
 
@@ -44,8 +45,10 @@ editing the original OCI config.
 
 ## API
 
-`GET /health` is public and contains no account data. All `/api/v1` endpoints
-require `Authorization: Bearer <APP_API_TOKEN>`.
+`GET /health` and `GET /api/v1/auth-mode` are public and contain no account data.
+Other `/api/v1` endpoints require either `Authorization: Bearer
+<APP_API_TOKEN>` or a Cloudflare Access authenticated-user header, depending on
+`APP_AUTH_MODE`.
 
 Important endpoints:
 
