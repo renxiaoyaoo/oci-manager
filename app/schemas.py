@@ -17,15 +17,3 @@ class AccountUpdate(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=128)
     enabled: bool | None = None
     is_default: bool | None = None
-
-
-class ScanRequest(BaseModel):
-    account_ids: list[str] | None = None
-
-
-class PreviewRequest(BaseModel):
-    difference_ids: list[str] = Field(min_length=1, max_length=100)
-
-
-class SyncRequest(BaseModel):
-    preview_id: str

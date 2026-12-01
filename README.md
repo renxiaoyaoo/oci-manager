@@ -1,27 +1,20 @@
 # OCI Manager
 
-A small self-hosted application that compares OCI account configuration against
-one default account, highlights meaningful differences, applies explicitly
-selected supported differences, and shows the latest known monthly total cost.
+A small self-hosted application for managing OCI accounts: it stores account
+credentials, imports and exports profiles, tracks account status, and tests
+account connectivity.
 
 ## Scope
 
 - Add and test OCI accounts by pasting the configuration preview and PEM key in the web UI.
-- Select one account as the comparison baseline.
-- Run OCI Terraform Provider Resource Discovery across the tenancy, every
-  accessible compartment, and every subscribed region. The coverage report
-  distinguishes complete, partial, unauthorized, timed-out, and unsupported
-  scopes instead of treating unread configuration as unchanged.
-- Keep dedicated readers for authentication policy, Security Lists, NSGs, and
-  compartment quotas so the existing Security List sync path remains safe.
-- Ignore account-specific identifiers and other non-semantic fields.
-- Sync existing Security List rules after a fresh-state check and verify by
-  rereading OCI. Other resource types remain read-only until a safe adapter is
-  implemented.
-- Read the latest known month-to-date total through OCI Usage API.
+- Import accounts from OCI profiles already present in the managed config directory.
+- Export the credentials of one account, or of all accounts, as a ZIP bundle
+  through authenticated, non-cacheable download APIs.
+- Track each account status and last connection-test result.
 
-The app intentionally has no snapshots, backup, rollback, resource lifecycle
-management, free-tier forecasting, or notification subsystem.
+The app intentionally has no resource scanning, configuration comparison or
+sync, cost reporting, snapshots, backup, rollback, resource lifecycle
+management, or notification subsystem.
 
 ## What is an OCI Profile?
 

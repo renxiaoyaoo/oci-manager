@@ -25,80 +25,11 @@ CREATE TABLE IF NOT EXISTS accounts (
     status TEXT NOT NULL,
     regions_json TEXT NOT NULL DEFAULT '[]',
     last_error TEXT,
-    last_scan_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_default_account
     ON accounts(is_default) WHERE is_default = 1;
-
-CREATE TABLE IF NOT EXISTS scans (
-    id TEXT PRIMARY KEY,
-    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    status TEXT NOT NULL,
-    component_status_json TEXT NOT NULL DEFAULT '{}',
-    started_at TEXT NOT NULL,
-    finished_at TEXT,
-    error TEXT
-);
-CREATE INDEX IF NOT EXISTS scans_account_time
-    ON scans(account_id, started_at DESC);
-
-CREATE TABLE IF NOT EXISTS config_items (
-    id TEXT PRIMARY KEY,
-    scan_id TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
-    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    category TEXT NOT NULL,
-    resource_type TEXT NOT NULL,
-    resource_key TEXT NOT NULL,
-    normalized_json TEXT NOT NULL,
-    source_ref_json TEXT NOT NULL,
-    sync_supported INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(scan_id, resource_type, resource_key)
-);
-CREATE INDEX IF NOT EXISTS config_items_scan
-    ON config_items(scan_id, category, resource_type);
-
-CREATE TABLE IF NOT EXISTS sync_previews (
-    id TEXT PRIMARY KEY,
-    baseline_scan_id TEXT NOT NULL,
-    target_scan_id TEXT NOT NULL,
-    target_account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    items_json TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS sync_jobs (
-    id TEXT PRIMARY KEY,
-    preview_id TEXT NOT NULL REFERENCES sync_previews(id) ON DELETE RESTRICT,
-    target_account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    finished_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS sync_items (
-    id TEXT PRIMARY KEY,
-    sync_job_id TEXT NOT NULL REFERENCES sync_jobs(id) ON DELETE CASCADE,
-    difference_id TEXT NOT NULL,
-    resource_key TEXT NOT NULL,
-    status TEXT NOT NULL,
-    error_code TEXT,
-    message TEXT,
-    verified_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS account_costs (
-    account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
-    period_start TEXT NOT NULL,
-    period_end TEXT NOT NULL,
-    currency TEXT,
-    total_cost REAL,
-    source_updated_at TEXT NOT NULL,
-    status TEXT NOT NULL,
-    error TEXT
-);
 """
 
 

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, Query, Request
+from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -16,9 +16,6 @@ from .schemas import (
     AccountCredentialImport,
     AccountImport,
     AccountUpdate,
-    PreviewRequest,
-    ScanRequest,
-    SyncRequest,
 )
 from .settings import settings
 
@@ -203,49 +200,3 @@ def export_account_credentials(account_id: str, _: Protected) -> Response:
 @app.post("/api/v1/accounts/{account_id}/connection-test")
 def test_account(account_id: str, _: Protected) -> dict[str, object]:
     return services.connection_test(account_id)
-
-
-@app.post("/api/v1/scans", status_code=201)
-def scan(payload: ScanRequest, _: Protected) -> dict[str, object]:
-    return {"run": services.start_scan_run(payload.account_ids)}
-
-
-@app.get("/api/v1/scan-runs/{run_id}")
-def scan_run(run_id: str, _: Protected) -> dict[str, object]:
-    return {"run": services.get_scan_run(run_id)}
-
-
-@app.get("/api/v1/scans/{scan_id}")
-def scan_result(scan_id: str, _: Protected) -> dict[str, object]:
-    return {"scan": services.get_scan(scan_id)}
-
-
-@app.get("/api/v1/differences")
-def differences(
-    _: Protected,
-    target_account_id: str | None = Query(default=None),
-) -> dict[str, object]:
-    return {"items": services.differences(target_account_id)}
-
-
-@app.post("/api/v1/sync-previews", status_code=201)
-def create_preview(payload: PreviewRequest, _: Protected) -> dict[str, object]:
-    return {"preview": services.create_preview(payload.difference_ids)}
-
-
-@app.post("/api/v1/sync-jobs", status_code=201)
-def run_sync(payload: SyncRequest, _: Protected) -> dict[str, object]:
-    return {"job": services.run_sync(payload.preview_id)}
-
-
-@app.get("/api/v1/sync-jobs/{job_id}")
-def sync_job(job_id: str, _: Protected) -> dict[str, object]:
-    return {"job": services.get_sync_job(job_id)}
-
-
-@app.get("/api/v1/costs/current")
-def costs(
-    _: Protected,
-    refresh: bool = Query(default=False),
-) -> dict[str, object]:
-    return {"items": services.refresh_costs() if refresh else services.list_costs()}

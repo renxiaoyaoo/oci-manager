@@ -1,7 +1,8 @@
 # Project guide
 
-This is a single-service Python application for comparing a default OCI account
-with other OCI profiles and applying explicitly selected, supported differences.
+This is a single-service Python application for managing OCI account
+credentials: importing and exporting profiles, tracking account status, and
+testing connectivity.
 
 ## Commands
 
@@ -16,8 +17,6 @@ with other OCI profiles and applying explicitly selected, supported differences.
 - Never commit OCI config files, private keys, API tokens, or the SQLite database.
 - Managed OCI credentials are stored with restrictive permissions. Credential
   export is available only through authenticated, non-cacheable download APIs.
-- A sync adapter must verify the resulting remote state before reporting success.
-- Unsupported or ambiguous OCI resources remain read-only.
 
 ## Completion
 

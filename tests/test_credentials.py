@@ -88,16 +88,5 @@ class CredentialTests(unittest.TestCase):
                 },
             )
 
-    def test_single_home_vcn_has_cross_account_match_key(self):
-        first = oci_service._vcn_resource_key(
-            "us-sanjose-1", "us-sanjose-1", "/", "vcn-one", 1
-        )
-        second = oci_service._vcn_resource_key(
-            "ap-singapore-1", "ap-singapore-1", "/", "vcn-two", 1
-        )
-        self.assertEqual(first, "home:/:vcn:single")
-        self.assertEqual(first, second)
-
-
 if __name__ == "__main__":
     unittest.main()
